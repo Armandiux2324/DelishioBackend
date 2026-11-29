@@ -468,7 +468,7 @@ test('paid orders that can no longer be fulfilled are cancelled and refunded wit
     } elseif ($state === 'customer') {
         $this->customer->user->forceFill(['active' => false])->save();
     } elseif ($state === 'points_overflow') {
-        app(RestaurantContext::class)->run($this->a, fn () => LoyaltyBalance::create(['customer_id' => $this->customer->user_id, 'points_balance' => '9999999999.99']));
+        app(RestaurantContext::class)->run($this->a, fn () => LoyaltyBalance::create(['customer_id' => $this->customer->user_id, 'points_balance' => '9999999999.00']));
     } else {
         $this->actingAs($this->adminA, 'sanctum');
         $this->menuA->update(['active' => false]);

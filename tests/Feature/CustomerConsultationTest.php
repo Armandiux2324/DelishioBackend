@@ -24,11 +24,11 @@ beforeEach(function () {
     $this->unaffiliated = Customer::factory()->create();
     app(RestaurantContext::class)->run($this->restaurantA, function () {
         LoyaltyBalance::factory()->create(['customer_id' => $this->customerA->user_id]);
-        LoyaltyBalance::factory()->create(['customer_id' => $this->shared->user_id, 'points_balance' => '12.34']);
+        LoyaltyBalance::factory()->create(['customer_id' => $this->shared->user_id, 'points_balance' => '12.00']);
     });
     app(RestaurantContext::class)->run($this->restaurantB, function () {
         LoyaltyBalance::factory()->create(['customer_id' => $this->customerB->user_id, 'points_balance' => '50.00']);
-        LoyaltyBalance::factory()->create(['customer_id' => $this->shared->user_id, 'points_balance' => '999.99']);
+        LoyaltyBalance::factory()->create(['customer_id' => $this->shared->user_id, 'points_balance' => '999.00']);
     });
 });
 
@@ -40,14 +40,14 @@ test('admins see only affiliated customers including zero balances when loyalty 
         ->assertJsonPath('data.points_balance', '0.00')->assertJsonPath('data.name', $this->customerA->user->name)
         ->assertJsonPath('data.email', $this->customerA->user->email)->assertJsonPath('data.phone', '5551234567')
         ->assertJsonMissingPath('data.qr_code')->assertJsonMissingPath('data.password');
-    $this->getJson('/api/v1/admin/customers/'.$this->shared->user_id)->assertOk()->assertJsonPath('data.points_balance', '12.34')
+    $this->getJson('/api/v1/admin/customers/'.$this->shared->user_id)->assertOk()->assertJsonPath('data.points_balance', '12.00')
         ->assertJsonPath('data.restaurant_id', $this->restaurantA->id);
     $this->getJson('/api/v1/admin/customers/'.$this->customerB->user_id)->assertNotFound();
     $this->getJson('/api/v1/admin/customers/'.$this->unaffiliated->user_id)->assertNotFound();
     $this->getJson('/api/v1/admin/customers/999999')->assertNotFound();
     $this->getJson('/api/v1/admin/customers/not-an-id')->assertNotFound();
     $this->actingAs($this->adminB, 'sanctum')->getJson('/api/v1/admin/customers/'.$this->shared->user_id)
-        ->assertOk()->assertJsonPath('data.points_balance', '999.99');
+        ->assertOk()->assertJsonPath('data.points_balance', '999.00');
 });
 
 test('customer consultation paginates without including another restaurant customers', function () {

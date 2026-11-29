@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\AdminPinAuthorization;
 use App\Support\RestaurantContext;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -19,9 +20,11 @@ use Illuminate\Validation\ValidationException;
 
 class EmployeeController extends Controller
 {
-    public function index(): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection
     {
-        return EmployeeResource::collection(Employee::with('user')->whereHas('user')->orderBy('user_id')->paginate(20));
+        $request->validate(['exclude_self' => ['sometimes', 'boolean']]);
+
+        return EmployeeResource::collection(Employee::with('user')->whereHas('user')->when($request->boolean('exclude_self'), fn ($query) => $query->where('user_id', '!=', $request->user()->id))->orderBy('user_id')->paginate(20));
     }
 
     public function store(EmployeeRequest $request): JsonResponse

@@ -188,7 +188,7 @@ test('checkout input validates money scales methods and server owned fields', fu
     [['payments' => [['method' => 'cash', 'amount' => 50], ['method' => 'cash', 'amount' => 60]]], 'payments.0.method'],
     [['payments' => [['method' => 'cash', 'amount' => 110, 'order_id' => 1]]], 'payments.0'],
     [['tip_amount' => '-0.01'], 'tip_amount'], [['tip_amount' => '1.001'], 'tip_amount'],
-    [['redeem_points' => '1.001'], 'redeem_points'], [['redeem_points' => '-1'], 'redeem_points'],
+    [['redeem_points' => '1.001'], 'redeem_points'], [['redeem_points' => '1.5'], 'redeem_points'], [['redeem_points' => '-1'], 'redeem_points'],
     [['redeem_points' => '10000000000'], 'redeem_points'], [['total' => 0], 'total'],
     [['discount_total' => 100], 'discount_total'], [['customer_id' => 1], 'customer_id'],
     [['loyalty_redeemed_amount' => 100], 'loyalty_redeemed_amount'], [['surcharge_total' => 0], 'surcharge_total'],
@@ -293,7 +293,7 @@ test('balance and monetary overflow fail before committing any payment', functio
     $payload = checkoutPayments();
     if ($field === 'points') {
         $this->postJson("/api/v1/waiter/orders/$id/customer", ['qr_code' => $this->customer->qr_code])->assertOk();
-        LoyaltyBalance::sole()->update(['points_balance' => '9999999999.99']);
+        LoyaltyBalance::sole()->update(['points_balance' => '9999999999.00']);
     } else {
         $payload['tip_amount'] = '99999999.99';
     }

@@ -7,6 +7,28 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Configuración de Delishio
+
+Después de actualizar, ejecuta `php artisan migrate` y `php artisan storage:link`.
+Configura `APP_URL` con la URL pública del backend: los logos PNG/JPG (máximo 2 MB)
+se guardan en `storage/app/public/logos/{id}-{nombre}/` y se publican mediante
+`public/storage`. Su URL queda en `restaurants.logo_url`.
+La configuración admite JSON con PATCH, o archivos con POST multipart usando
+`_method=PATCH` y el campo `logo`. El horario usa `HH:mm - HH:mm` (también admite
+cierre después de medianoche).
+
+La migración de puntos a BIGINT revisa primero saldos, movimientos y puntos de
+pedidos anticipados. Si encuentra fracciones, valores negativos o fuera de rango,
+se detiene indicando tabla e ID, sin redondear ni modificar esos datos. Revisa
+esos registros antes de continuar; no los redondees automáticamente. Ejecuta
+la migración con la aplicación en mantenimiento y los workers detenidos para
+evitar escrituras durante la revisión y el cambio de columnas.
+
+Con lealtad habilitada, factor y valor de canje son positivos e independientes,
+y `factor / valor_de_canje < 1`. Se conservan al deshabilitarla. Los puntos
+ganados se redondean hacia abajo a enteros y el descuento por canje hacia abajo
+al centavo. Cambiar el valor de canje afecta también a los puntos ya acumulados.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

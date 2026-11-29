@@ -34,7 +34,7 @@ test('admin reads and updates every configuration field of their restaurant', fu
         ->assertJsonPath('data.dual_pricing_enabled', false);
     $payload = [
         'name' => 'Delishio', 'description' => 'Comida y bebidas', 'address' => 'Calle 1',
-        'phone' => '+1 555 123 4567', 'logo_url' => 'https://delishio.com/logo.png', 'schedule' => 'Lunes a sábado, 09:00–22:00',
+        'phone' => '+1 555 123 4567', 'logo_url' => 'https://delishio.com/logo.png', 'schedule' => '09:00 - 22:00',
         'currency' => 'USD', 'loyalty_enabled' => true, 'loyalty_factor' => '1.2500', 'loyalty_redeem_value' => '100.0000',
         'discount_limit_per_shift' => '250.50', 'courtesy_percentage' => '15.25', 'courtesy_daily_limit' => 3,
         'dual_pricing_enabled' => true, 'dual_pricing_percentage' => '3.50',
@@ -133,11 +133,11 @@ test('partial updates preserve active loyalty factors and prohibit clearing them
     $this->patchJson('/api/v1/admin/restaurant/configuration', ['loyalty_factor' => null])->assertUnprocessable()->assertJsonValidationErrors('loyalty_factor');
     $this->patchJson('/api/v1/admin/restaurant/configuration', ['loyalty_redeem_value' => null])->assertUnprocessable()->assertJsonValidationErrors('loyalty_redeem_value');
     $this->patchJson('/api/v1/admin/restaurant/configuration', ['loyalty_enabled' => false, 'loyalty_factor' => null, 'loyalty_redeem_value' => null])
-        ->assertOk()->assertJsonPath('data.loyalty_enabled', false)->assertJsonPath('data.loyalty_factor', null);
+        ->assertOk()->assertJsonPath('data.loyalty_enabled', false)->assertJsonPath('data.loyalty_factor', '2.0000');
 });
 
 test('loyalty can be enabled with previously saved factors', function () {
-    $this->restaurant->update(['loyalty_factor' => '0.0001', 'loyalty_redeem_value' => '0.0001']);
+    $this->restaurant->update(['loyalty_factor' => '0.0001', 'loyalty_redeem_value' => '0.0002']);
     $this->withToken($this->admin->createToken('test')->plainTextToken)
         ->patchJson('/api/v1/admin/restaurant/configuration', ['loyalty_enabled' => true])->assertOk()->assertJsonPath('data.loyalty_enabled', true);
 });
