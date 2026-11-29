@@ -37,7 +37,7 @@ class CashRegister extends Model
                 abort_if($register->getRawOriginal('closed_at') !== null && $register->isDirty(), 409, __('La caja ya está cerrada.'));
             }
             if ($register->closed_by_employee_id !== null) {
-                abort_unless(Employee::active()->whereKey($register->closed_by_employee_id)->where('role', 'waiter')->exists(), 403);
+                abort_unless(Employee::active()->whereKey($register->closed_by_employee_id)->whereIn('role', ['admin', 'waiter'])->exists(), 403);
             }
         });
         static::deleting(fn () => abort(403));

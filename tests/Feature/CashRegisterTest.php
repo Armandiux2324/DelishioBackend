@@ -3,6 +3,7 @@
 use App\Models\CashMovement;
 use App\Models\CashRegister;
 use App\Models\Employee;
+use App\Models\Order;
 use App\Models\Restaurant;
 use App\Models\User;
 use App\Support\RestaurantContext;
@@ -22,7 +23,7 @@ beforeEach(function () {
     $this->waiterB = app(RestaurantContext::class)->run($this->restaurantB, fn () => Employee::factory()->create())->user;
 });
 
-test('admin and waiter open a shared register and only waiter closes it', function (string $opener) {
+test('admin and waiter can close a shared register opened by either role', function (string $opener, string $closer) {
     $this->travelTo(now()->startOfSecond());
     $user = $opener === 'admin' ? $this->adminA : $this->waiterA;
     $this->actingAs($user, 'sanctum');
@@ -31,22 +32,22 @@ test('admin and waiter open a shared register and only waiter closes it', functi
         ->assertJsonPath('data.opening_amount', '100.00')->assertJsonPath('data.closed_at', null)->json('data.id');
     $this->assertDatabaseHas('cash_registers', ['id' => $id, 'opened_at' => now()->format('Y-m-d H:i:s')]);
     $this->actingAs($this->adminA, 'sanctum')->postJson('/api/v1/cash-registers', ['opening_amount' => 0])->assertConflict();
-    $this->postJson('/api/v1/cash-registers/'.$id.'/close', ['counted_cash' => 100])->assertForbidden();
     CashMovement::factory()->create(['cash_register_id' => $id, 'type' => 'cash_in', 'amount' => '20.10', 'reason' => null]);
     CashMovement::factory()->create(['cash_register_id' => $id, 'amount' => '30.05', 'reason' => 'minor_purchase']);
     CashMovement::factory()->create(['cash_register_id' => $id, 'amount' => '50.00', 'reason' => 'payroll',
         'related_employee_id' => $this->waiterA->id, 'payroll_period_start' => '2026-10-01', 'payroll_period_end' => '2026-10-31']);
-    $this->actingAs($this->waiterA, 'sanctum');
+    $closingUser = $closer === 'admin' ? $this->adminA : $this->waiterA;
+    $this->actingAs($closingUser, 'sanctum');
     $this->getJson('/api/v1/cash-registers/'.$id)->assertOk();
     $this->travel(8)->hours();
     $this->postJson('/api/v1/cash-registers/'.$id.'/close', ['counted_cash' => '40.00'])->assertOk()
         ->assertJsonPath('data.expected_cash', '40.05')->assertJsonPath('data.difference', '-0.05')
-        ->assertJsonPath('data.closed_by_employee_id', $this->waiterA->id);
+        ->assertJsonPath('data.closed_by_employee_id', $closingUser->id);
     $this->assertDatabaseHas('cash_registers', ['id' => $id, 'closed_at' => now()->format('Y-m-d H:i:s')]);
     $this->postJson('/api/v1/cash-registers/'.$id.'/close', ['counted_cash' => '40'])->assertConflict();
     $this->postJson('/api/v1/cash-registers', ['opening_amount' => 0])->assertCreated();
     $this->getJson('/api/v1/cash-registers')->assertOk()->assertJsonCount(2, 'data');
-})->with(['admin', 'waiter']);
+})->with([['admin', 'admin'], ['admin', 'waiter'], ['waiter', 'admin'], ['waiter', 'waiter']]);
 
 test('cash calculations preserve cents and support positive negative and zero differences', function (string $counted, string $difference) {
     $this->actingAs($this->adminA, 'sanctum');
@@ -72,6 +73,22 @@ test('cash endpoints require their amount fields', function () {
         ->assertUnprocessable()->assertJsonValidationErrors('counted_cash');
 });
 
+test('admin cannot close a register with unfinished orders', function (string $status) {
+    $this->actingAs($this->adminA, 'sanctum');
+    $register = CashRegister::factory()->create();
+    Order::factory()->create(['cash_register_id' => $register->id, 'waiter_employee_id' => $this->waiterA->id, 'status' => $status]);
+    $this->postJson('/api/v1/cash-registers/'.$register->id.'/close', ['counted_cash' => '100.00'])->assertConflict();
+    $this->assertDatabaseHas('cash_registers', ['id' => $register->id, 'closed_at' => null, 'closed_by_employee_id' => null]);
+})->with(['open', 'sent']);
+
+test('admin close still validates the counted cash', function (mixed $amount) {
+    $this->actingAs($this->adminA, 'sanctum');
+    $register = CashRegister::factory()->create();
+    $this->postJson('/api/v1/cash-registers/'.$register->id.'/close', ['counted_cash' => $amount])
+        ->assertUnprocessable()->assertJsonValidationErrors('counted_cash');
+    $this->assertDatabaseHas('cash_registers', ['id' => $register->id, 'closed_at' => null]);
+})->with([null, '-0.01', '1.001', '100000000']);
+
 test('server controlled register identity close values and dates cannot be forged', function (string $field) {
     $this->actingAs($this->adminA, 'sanctum');
     $register = CashRegister::factory()->create();
@@ -80,17 +97,18 @@ test('server controlled register identity close values and dates cannot be forge
         ->assertUnprocessable()->assertJsonValidationErrors($field);
 })->with(['id', 'restaurant_id', 'opened_by_employee_id', 'opened_at', 'closed_by_employee_id', 'expected_cash', 'difference', 'closed_at']);
 
-test('register lists reads and closes cannot cross restaurants', function () {
+test('register lists reads and closes cannot cross restaurants', function (string $role) {
     $this->actingAs($this->adminB, 'sanctum');
     $foreign = CashRegister::factory()->create();
     $this->actingAs($this->adminA, 'sanctum');
     $own = CashRegister::factory()->create();
     $this->getJson('/api/v1/cash-registers?restaurant_id='.$this->restaurantB->id)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $own->id);
     $this->getJson('/api/v1/cash-registers/'.$foreign->id)->assertNotFound();
-    $this->actingAs($this->waiterA, 'sanctum')->postJson('/api/v1/cash-registers/'.$foreign->id.'/close', ['counted_cash' => 100])->assertNotFound();
+    $this->actingAs($role === 'admin' ? $this->adminA : $this->waiterA, 'sanctum')
+        ->postJson('/api/v1/cash-registers/'.$foreign->id.'/close', ['counted_cash' => 100])->assertNotFound();
     $this->assertDatabaseHas('cash_registers', ['id' => $foreign->id, 'closed_at' => null]);
     $this->actingAs($this->waiterB, 'sanctum')->getJson('/api/v1/cash-registers')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $foreign->id);
-});
+})->with(['admin', 'waiter']);
 
 test('cash register history remains valid after the opener leaves', function () {
     $this->actingAs($this->adminA, 'sanctum');

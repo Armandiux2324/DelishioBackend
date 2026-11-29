@@ -86,7 +86,7 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('cash-registers', CashRegisterController::class)->only(['index', 'show', 'store']);
     });
     Route::post('cash-registers/{cash_register}/close', [CashRegisterController::class, 'close'])
-        ->middleware(['auth:sanctum', 'account.active', 'role:waiter']);
+        ->middleware(['auth:sanctum', 'account.active', 'role:admin,waiter']);
     Route::middleware(['auth:sanctum', 'account.active', 'role:admin'])->prefix('admin')->group(function () {
         Route::get('dashboard', DashboardController::class)->name('admin.dashboard');
         Route::get('reports/payment-transactions', PaymentTransactionsReportController::class)->name('admin.reports.payment-transactions');
