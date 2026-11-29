@@ -88,6 +88,7 @@ Route::prefix('v1')->group(function () {
     Route::post('cash-registers/{cash_register}/close', [CashRegisterController::class, 'close'])
         ->middleware(['auth:sanctum', 'account.active', 'role:admin,waiter']);
     Route::middleware(['auth:sanctum', 'account.active', 'role:admin'])->prefix('admin')->group(function () {
+        Route::put('profile/pin', [ProfileController::class, 'updatePin'])->middleware('throttle:5,1');
         Route::get('dashboard', DashboardController::class)->name('admin.dashboard');
         Route::get('reports/payment-transactions', PaymentTransactionsReportController::class)->name('admin.reports.payment-transactions');
         Route::get('reports/orders', OrdersReportController::class)->name('admin.reports.orders');

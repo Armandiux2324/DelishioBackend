@@ -390,6 +390,60 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "Mi PIN (opcional; requiere volver a iniciar sesión)",
+              "item": [
+                {
+                  "name": "Cambiar mi PIN — cierra todas mis sesiones",
+                  "request": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Accept",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"password\": \"{{admin_password}}\",\n  \"pin\": \"{{admin_pin}}\",\n  \"pin_confirmation\": \"{{admin_pin}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": "{{base_url}}/api/v1/admin/profile/pin",
+                    "description": "Requiere la contraseña actual del Administrador y PIN de 4 a 6 dígitos confirmado, único en su restaurante. Revoca todas sus sesiones y códigos pendientes. Ejecutar manualmente; después iniciar sesión otra vez. No admite seleccionar otro empleado o restaurante. Para habilitar esta solicitud, define change_admin_pin=true en el entorno; se omite por defecto para no interrumpir la ejecución de la colección.",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{admin_token}}",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "response": [],
+                  "event": [
+                    {
+                      "listen": "prerequest",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "if (pm.environment.get('change_admin_pin') !== 'true') pm.execution.skipRequest();"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
