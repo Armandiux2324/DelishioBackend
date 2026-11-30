@@ -3,7 +3,6 @@
 namespace App\Http\Requests\Restaurant;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class UpdateRestaurantRequest extends FormRequest
 {
@@ -23,8 +22,9 @@ class UpdateRestaurantRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'address' => ['sometimes', 'required', 'string', 'max:255'],
             'phone' => ['sometimes', 'required', 'string', 'max:20'],
-            'logo_url' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'stripe_account_id' => ['sometimes', 'nullable', 'string', 'max:255', 'regex:/\Aacct_[a-zA-Z0-9]+\z/', Rule::unique('restaurants', 'stripe_account_id')->ignore($this->route('restaurant')?->id)],
+            'logo_url' => ['sometimes', 'nullable', 'url:http,https', 'max:255'],
+            'logo' => ['sometimes', 'required', 'image', 'mimes:jpg,jpeg,png', 'extensions:jpg,jpeg,png', 'max:2048'],
+            'stripe_account_id' => ['missing'],
         ];
     }
 }

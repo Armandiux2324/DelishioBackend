@@ -15,15 +15,13 @@ beforeEach(function () {
     $this->b = Restaurant::create(['name' => 'B', 'created_by_user_id' => $this->super->id, 'stripe_account_id' => 'acct_B']);
 });
 
-test('only the super administrator assigns a unique nullable Stripe account', function () {
+test('generic restaurant updates cannot assign replace or disconnect Stripe recipients', function () {
     $this->actingAs($this->super, 'sanctum');
-    $url = '/api/v1/auth/super-admin/restaurants/'.$this->a->id;
-    $this->putJson($url, ['stripe_account_id' => 'acct_A'])->assertOk()->assertJsonPath('data.stripe_account_id', 'acct_A');
-    $this->putJson($url, ['stripe_account_id' => 'acct_A'])->assertOk();
-    $this->putJson($url, ['stripe_account_id' => 'acct_B'])->assertUnprocessable()->assertJsonValidationErrors('stripe_account_id');
-    $this->putJson($url, ['stripe_account_id' => null])->assertOk()->assertJsonPath('data.stripe_account_id', null);
-    $this->b->delete();
-    $this->putJson($url, ['stripe_account_id' => 'acct_B'])->assertUnprocessable();
+    foreach (['acct_A', 'acct_B', null] as $account) {
+        $this->putJson('/api/v1/auth/super-admin/restaurants/'.$this->a->id, ['stripe_account_id' => $account])->assertUnprocessable()->assertJsonValidationErrors('stripe_account_id');
+    }
+    expect($this->a->refresh()->stripe_account_id)->toBeNull();
+    expect($this->b->refresh()->stripe_account_id)->toBe('acct_B');
 });
 
 test('Stripe account identifiers are validated', function ($account) {

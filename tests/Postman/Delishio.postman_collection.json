@@ -1697,9 +1697,9 @@
               ],
               "item": [
                 {
-                  "name": "Configurar cuenta Stripe del restaurante",
+                  "name": "Consultar conexión Stripe",
                   "request": {
-                    "method": "PUT",
+                    "method": "GET",
                     "header": [
                       {
                         "key": "Accept",
@@ -1710,8 +1710,7 @@
                         "value": "application/json"
                       }
                     ],
-                    "url": "{{base_url}}/api/v1/auth/super-admin/restaurants/{{restaurant_id}}",
-                    "description": "Configurar cuenta Stripe del restaurante",
+                    "url": "{{base_url}}/api/v1/auth/super-admin/restaurants/{{restaurant_id}}/stripe-connect",
                     "auth": {
                       "type": "bearer",
                       "bearer": [
@@ -1722,9 +1721,50 @@
                         }
                       ]
                     },
+                    "description": "Requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta."
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                          "if(pm.response.code===200){const j=pm.response.json();if(j.data?.account_id)pm.environment.set('stripe_account_id',j.data.account_id);if(j.url)console.log('Abrir en navegador:',j.url);}"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Abrir configuración segura en Stripe",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Accept",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": "{{base_url}}/api/v1/auth/super-admin/restaurants/{{restaurant_id}}/stripe-connect/onboarding",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{super_token}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "description": "Requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta.",
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"stripe_account_id\": \"{{stripe_account_id}}\"\n}",
+                      "raw": "{\n  \"country\": \"US\"\n}",
                       "options": {
                         "raw": {
                           "language": "json"
@@ -1738,12 +1778,8 @@
                       "script": {
                         "type": "text/javascript",
                         "exec": [
-                          "pm.test('HTTP esperado 200', () => pm.expect([200]).to.include(pm.response.code));",
-                          "let j; try { j = pm.response.json(); } catch(e) { pm.test('Respuesta JSON', () => { throw e; }); }",
-                          "if (j && pm.response.code >= 200 && pm.response.code < 300) {",
-                          "",
-                          "}",
-                          ""
+                          "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                          "if(pm.response.code===200){const j=pm.response.json();if(j.data?.account_id)pm.environment.set('stripe_account_id',j.data.account_id);if(j.url)console.log('Abrir en navegador:',j.url);}"
                         ]
                       }
                     }
@@ -2195,6 +2231,111 @@
                           "pm.test('Sigue siendo A',()=>pm.expect(String(j.data.id)).to.eql(pm.environment.get('restaurant_id')));",
                           "}",
                           ""
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "Stripe Connect TEST",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if(pm.environment.get('run_stripe_tests')!=='true')pm.execution.skipRequest();"
+                    ]
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "name": "Consultar conexión Stripe",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Accept",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": "{{base_url}}/api/v1/admin/stripe-connect",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{admin_token}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "description": "Requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta."
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                          "if(pm.response.code===200){const j=pm.response.json();if(j.data?.account_id)pm.environment.set('stripe_account_id',j.data.account_id);if(j.url)console.log('Abrir en navegador:',j.url);}"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Abrir configuración segura en Stripe",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Accept",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": "{{base_url}}/api/v1/admin/stripe-connect/onboarding",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{admin_token}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "description": "Requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"country\": \"US\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+                          "if(pm.response.code===200){const j=pm.response.json();if(j.data?.account_id)pm.environment.set('stripe_account_id',j.data.account_id);if(j.url)console.log('Abrir en navegador:',j.url);}"
                         ]
                       }
                     }

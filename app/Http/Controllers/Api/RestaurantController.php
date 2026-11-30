@@ -13,6 +13,9 @@ use App\Support\RestaurantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
 
 class RestaurantController extends Controller
 {
@@ -81,9 +84,28 @@ class RestaurantController extends Controller
      */
     public function update(UpdateRestaurantRequest $request, Restaurant $restaurant): RestaurantResource
     {
-        $restaurant->update($request->validated());
+        $path = null;
+        try {
+            return DB::transaction(function () use ($request, $restaurant, &$path) {
+                $restaurant = Restaurant::whereKey($restaurant->id)->lockForUpdate()->firstOrFail();
+                $restaurant->fill($request->safe()->except(['logo']));
+                if ($request->hasFile('logo')) {
+                    $path = $request->file('logo')->store('logos/'.$restaurant->id.'-'.Str::limit(Str::slug($restaurant->name), 60, ''), 'public');
+                    if ($path === false) {
+                        throw new \RuntimeException('Unable to store restaurant logo.');
+                    }
+                    $restaurant->logo_url = Storage::disk('public')->url($path);
+                }
+                $restaurant->save();
 
-        return new RestaurantResource($restaurant);
+                return new RestaurantResource($restaurant);
+            });
+        } catch (Throwable $exception) {
+            if (is_string($path)) {
+                Storage::disk('public')->delete($path);
+            }
+            throw $exception;
+        }
     }
 
     /**

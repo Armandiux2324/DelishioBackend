@@ -103,6 +103,7 @@ beforeEach(function () {
     $this->refundStatus = 'succeeded';
     $this->refundFailure = false;
     $gateway = Mockery::mock(StripeConnectGateway::class)->makePartial();
+    $gateway->shouldReceive('assertReady')->andReturnNull()->byDefault();
     $gateway->shouldReceive('createIntent')->andReturnUsing(function (AdvanceOrderPayment $payment) {
         $this->intentCreates++;
         $id = 'pi_'.$payment->id;
@@ -669,4 +670,13 @@ test('the customer cannot trigger waiter confirmation or submit card details to 
     $this->postJson("/api/v1/waiter/orders/$id/confirm")->assertForbidden();
     $this->postJson("/api/v1/customer/orders/$id/payment", ['card_number' => 'not-a-card'])->assertUnprocessable();
     expect(DB::table('inventory_movements')->count())->toBe(0)->and($this->intentCreates)->toBe(0);
+});
+
+test('a restaurant with incomplete Stripe setup cannot start charging a customer', function () {
+    $id = clientOrder();
+    $gateway = app(StripeConnectGateway::class);
+    $gateway->shouldReceive('assertReady')->once()->with('acct_A', $this->a->id)->andThrow(new HttpException(409, 'Stripe setup pending'));
+    $this->postJson('/api/v1/customer/orders/'.$id.'/payment')->assertConflict();
+    expect($this->intentCreates)->toBe(0);
+    expect(AdvanceOrderPayment::withoutGlobalScope('restaurant')->where('order_id', $id)->sole()->payment_intent_id)->toBeNull();
 });

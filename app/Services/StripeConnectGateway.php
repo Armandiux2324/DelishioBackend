@@ -3,9 +3,12 @@
 namespace App\Services;
 
 use App\Models\AdvanceOrderPayment;
+use App\Models\Restaurant;
 use Brick\Math\BigDecimal;
 use Closure;
 use Illuminate\Support\Facades\Log;
+use Stripe\Account;
+use Stripe\AccountLink;
 use Stripe\Exception\ApiErrorException;
 use Stripe\HttpClient\CurlClient;
 use Stripe\PaymentIntent;
@@ -14,6 +17,84 @@ use Stripe\StripeClient;
 
 class StripeConnectGateway
 {
+    public function configured(): bool
+    {
+        $mode = config('services.stripe.livemode') ? 'live' : 'test';
+
+        return preg_match('/\A(?:sk|rk)_'.$mode.'_/', (string) config('services.stripe.secret')) === 1
+            && str_starts_with((string) config('services.stripe.publishable_key'), 'pk_'.$mode.'_')
+            && str_starts_with((string) config('services.stripe.webhook_secret'), 'whsec_')
+            && filled(config('app.key'));
+    }
+
+    public function retrieveAccount(string $id): Account
+    {
+        return $this->request(fn (StripeClient $stripe) => $stripe->accounts->retrieve($id));
+    }
+
+    public function provisionAccount(Restaurant $restaurant, string $country): Account
+    {
+        return $this->request(function (StripeClient $stripe) use ($restaurant, $country) {
+            $mode = config('services.stripe.livemode') ? 'live' : 'test';
+            $key = (string) config('app.key');
+            abort_if($key === '', 503, __('Stripe no está configurado.'));
+            $signature = hash_hmac('sha256', $restaurant->id.':'.$mode, $key);
+            $found = null;
+            // Recover an account even if the create response or DB commit was lost beyond Stripe's idempotency window.
+            foreach ($stripe->accounts->all(['limit' => 100])->autoPagingIterator() as $account) {
+                if (($account->metadata->delishio_restaurant_id ?? null) === (string) $restaurant->id
+                    && ($account->metadata->delishio_mode ?? null) === $mode
+                    && $this->validBinding($account, $restaurant->id, $mode)) {
+                    abort_if($found !== null, 409, __('Hay más de una cuenta Stripe asociada. Solicita una revisión.'));
+                    $found = $account;
+                }
+            }
+            if ($found !== null) {
+                return $found;
+            }
+
+            return $stripe->accounts->create(['country' => $country,
+                'controller' => ['stripe_dashboard' => ['type' => 'full'], 'fees' => ['payer' => 'account'],
+                    'losses' => ['payments' => 'stripe'], 'requirement_collection' => 'stripe'],
+                'capabilities' => ['card_payments' => ['requested' => true]],
+                'metadata' => ['delishio_restaurant_id' => (string) $restaurant->id, 'delishio_mode' => $mode, 'delishio_signature' => $signature]],
+                ['idempotency_key' => 'delishio-account-'.$restaurant->id.'-'.$mode.'-'.$country]);
+        });
+    }
+
+    private function validBinding(Account $account, int $restaurantId, string $mode): bool
+    {
+        // Account owners can edit metadata; only server-signed bindings may recover a lost local assignment.
+        $signature = $account->metadata->delishio_signature ?? '';
+        if (! is_string($signature) || $signature === '') {
+            return false;
+        }
+        foreach (array_filter([config('app.key'), ...config('app.previous_keys', [])]) as $key) {
+            if (hash_equals(hash_hmac('sha256', $restaurantId.':'.$mode, $key), $signature)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function onboardingLink(string $id, string $returnUrl, string $refreshUrl): AccountLink
+    {
+        return $this->request(fn (StripeClient $stripe) => $stripe->accountLinks->create([
+            'account' => $id, 'type' => 'account_onboarding', 'return_url' => $returnUrl, 'refresh_url' => $refreshUrl,
+        ]));
+    }
+
+    public function assertReady(string $id, int $restaurantId): void
+    {
+        abort_unless($this->configured(), 503, __('Stripe no está configurado.'));
+        $account = $this->retrieveAccount($id);
+        abort_if(! empty($account->metadata->delishio_mode) && $account->metadata->delishio_mode !== (config('services.stripe.livemode') ? 'live' : 'test'), 409, __('La cuenta Stripe pertenece a otro entorno.'));
+        abort_if(! empty($account->metadata->delishio_restaurant_id) && $account->metadata->delishio_restaurant_id !== (string) $restaurantId, 409, __('La cuenta Stripe no corresponde al restaurante.'));
+        abort_unless(($account->charges_enabled ?? false) && ($account->payouts_enabled ?? false)
+            && ($account->capabilities->card_payments ?? null) === 'active', 409, __('El restaurante todavía no tiene habilitados los cobros en línea.'));
+    }
+
     public function createIntent(AdvanceOrderPayment $payment): PaymentIntent
     {
         return $this->request(fn (StripeClient $stripe) => $stripe->paymentIntents->create([

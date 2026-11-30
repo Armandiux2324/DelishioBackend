@@ -97,3 +97,74 @@ If you discover a security vulnerability within Laravel, please send an e-mail t
 ## License
 
 The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+
+## Stripe Connect: comenzar desde cero
+
+Delishio usa cobros directos en la cuenta conectada de cada restaurante. `acct_...`
+es su identificador técnico, no una clave ni un número bancario. Ya no se edita
+manualmente. El Admin configura Stripe desde Configuración y el Super Admin desde
+la edición del restaurante. Stripe recopila los datos fiscales y bancarios en su
+formulario seguro, con dashboard completo para el restaurante.
+
+1. Crea la cuenta de Delishio en https://dashboard.stripe.com/register usando su país
+   legal real. Habilita Connect y configura la plataforma y su marca. Empieza en un
+   sandbox/entorno de pruebas. No pidas claves API a los restaurantes.
+2. Configura el `.env` del backend con claves del mismo entorno (nunca en Git):
+
+   ```dotenv
+   APP_URL=http://localhost:8000
+   FRONTEND_URL=http://localhost:4200
+   STRIPE_SECRET_KEY=sk_test_...
+   STRIPE_PUBLISHABLE_KEY=pk_test_...
+   STRIPE_CONNECT_WEBHOOK_SECRET=whsec_...
+   STRIPE_LIVEMODE=false
+   ```
+
+   APP_URL apunta al backend y sus logos; FRONTEND_URL a la PWA.
+3. Instala Stripe CLI, ejecuta `stripe login` en ese entorno y deja corriendo:
+
+   ```bash
+   stripe listen --forward-connect-to http://localhost:8000/api/v1/stripe/webhook
+   ```
+
+   Copia el `whsec_...` que imprime en el `.env`. Es la firma del webhook local,
+   distinta de la clave secreta API.
+4. Ejecuta `php artisan optimize:clear` y `php artisan storage:link`. Mantén
+   `php artisan schedule:work` para reconciliar cobros y reembolsos; si tu cola no
+   es sync, arranca también su worker. Inicia backend y PWA normalmente.
+5. En Admin → Configuración → Stripe, elige el país legal del restaurante (US/MX)
+   y abre Configurar. Completa el alta en Stripe. Al volver, Delishio consulta el
+   estado real: el retorno no implica aprobación. Deben estar habilitados cobros,
+   transferencias bancarias y tarjetas. Actualiza el estado si siguen pendientes.
+   Continuar el alta reutiliza la cuenta existente. El dashboard de Stripe permite
+   gestionar el banco y datos fiscales. El Super Admin dispone del mismo flujo.
+6. Prueba un pedido para llevar del Cliente, con caja e inventario disponibles,
+   usando `4242 4242 4242 4242`, vencimiento futuro y CVC de tres dígitos. Nunca
+   uses tarjetas reales en pruebas. Los webhooks/reconciliación validan existencias
+   y capturan el pago autorizado. La tarjeta registrada por el Mesero corresponde
+   a una terminal externa; no es una integración de Stripe Terminal.
+
+### Producción y seguridad
+
+El país admitido depende del país legal y habilitación de Connect de la plataforma;
+USD/MXN no determina el país legal. No presupongas compatibilidad entre países.
+Activa plataforma y cuentas según Stripe. Usa HTTPS, claves live, STRIPE_LIVEMODE=true
+ y un destino de **eventos de cuentas conectadas** en
+`https://TU_BACKEND/api/v1/stripe/webhook`, con su secreto de firma, para:
+`payment_intent.amount_capturable_updated`, `payment_intent.succeeded` y
+`payment_intent.canceled`. Configura el scheduler en el servidor.
+
+Mantén separados datos/cuentas de pruebas y producción. No reemplaces manualmente
+la cuenta de un restaurante con pagos en curso. Un cobro directo ingresa al saldo
+Stripe del restaurante; el abono a su banco depende de su calendario y elegibilidad.
+El vínculo recuperable de nuevas cuentas se firma con APP_KEY; si la rotas conserva
+las anteriores en APP_PREVIOUS_KEYS conforme a Laravel. Los enlaces de alta son
+privados, temporales y requieren sesión en Delishio para generarse.
+
+Postman: Restaurant / Super Admin y Settings / Admin, subcarpetas Stripe Connect TEST.
+Habilita `run_stripe_tests=true` después de configurar el servidor. El GET guarda el
+ID de cuenta; abre manualmente en navegador la URL del POST y vuelve a consultar.
+
+Fuentes: [alta alojada](https://docs.stripe.com/connect/standard-accounts),
+[cobros directos](https://docs.stripe.com/connect/direct-charges),
+[pruebas](https://docs.stripe.com/testing).

@@ -123,5 +123,11 @@
     "La cuenta ya está vinculada con otro acceso de Google.": "The account is already linked to another Google sign-in.",
     "Demasiados intentos. Intenta de nuevo más tarde.": "Too many attempts. Please try again later.",
     "La cuenta ya existe. Intenta de nuevo.": "The account already exists. Please try again.",
-    "Google está disponible solo para Clientes.": "Google is available to Customers only."
+    "Google está disponible solo para Clientes.": "Google is available to Customers only.",
+    "Configura la URL pública de la aplicación.": "Configure the public application URL.",
+    "Selecciona el país del restaurante.": "Select the restaurant country.",
+    "La cuenta Stripe pertenece a otro entorno.": "The Stripe account belongs to another environment.",
+    "La cuenta Stripe no corresponde al restaurante.": "The Stripe account does not belong to this restaurant.",
+    "Hay más de una cuenta Stripe asociada. Solicita una revisión.": "More than one Stripe account is associated. Request a review.",
+    "El restaurante todavía no tiene habilitados los cobros en línea.": "Online payments are not yet enabled for this restaurant."
 }

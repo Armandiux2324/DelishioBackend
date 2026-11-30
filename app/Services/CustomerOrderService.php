@@ -113,6 +113,7 @@ class CustomerOrderService
             $payment = AdvanceOrderPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
             abort_if(! in_array($payment->status, ['pending', 'authorized'], true), 409);
             $gateway = app(StripeConnectGateway::class);
+            $gateway->assertReady($payment->stripe_account_id, $payment->order->restaurant_id);
             if ($payment->payment_intent_id === null) {
                 abort_if($payment->created_at->lt(now()->subHours(23)), 409, __('La solicitud de pago expiró. Crea un pedido nuevo.'));
                 $intent = $gateway->createIntent($payment);

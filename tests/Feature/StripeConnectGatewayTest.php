@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AdvanceOrderPayment;
+use App\Models\Restaurant;
 use App\Services\StripeConnectGateway;
 use Stripe\ApiRequestor;
 use Stripe\HttpClient\ClientInterface;
@@ -158,4 +159,42 @@ test('test environments cannot accidentally submit requests with a live secret',
     config(['services.stripe.secret' => 'sk_live_placeholder']);
     expect(fn () => $this->gateway->createIntent($this->payment))->toThrow(HttpException::class);
     expect($this->transport->calls)->toBe([]);
+});
+
+test('account provisioning uses the existing SDK with Stripe-managed requirements and account-paid fees', function () {
+    $restaurant = new Restaurant(['name' => 'Test']);
+    $restaurant->forceFill(['id' => 42]);
+    $this->transport->responses = [['body' => ['object' => 'list', 'data' => [], 'has_more' => false]], ['body' => ['object' => 'account', 'id' => 'acct_new']]];
+    expect($this->gateway->provisionAccount($restaurant, 'MX')->id)->toBe('acct_new');
+    $call = $this->transport->calls[1];
+    expect($call['absUrl'])->toBe('https://api.stripe.com/v1/accounts');
+    expect($call['params']['country'])->toBe('MX');
+    expect($call['params']['controller'])->toBe(['stripe_dashboard' => ['type' => 'full'], 'fees' => ['payer' => 'account'], 'losses' => ['payments' => 'stripe'], 'requirement_collection' => 'stripe']);
+    expect($call['params']['metadata'])->toBe(['delishio_restaurant_id' => '42', 'delishio_mode' => 'test', 'delishio_signature' => hash_hmac('sha256', '42:test', (string) config('app.key'))]);
+    expect(implode("\n", $call['headers']))->toContain('Idempotency-Key: delishio-account-42-test-MX');
+});
+test('account provisioning recovers an earlier account instead of creating another after a lost response', function () {
+    $restaurant = new Restaurant(['name' => 'Test']);
+    $restaurant->forceFill(['id' => 42]);
+    $this->transport->responses = [['body' => ['object' => 'list', 'has_more' => false, 'data' => [['object' => 'account', 'id' => 'acct_other', 'metadata' => ['delishio_restaurant_id' => '99', 'delishio_mode' => 'test']], ['object' => 'account', 'id' => 'acct_recovered', 'metadata' => ['delishio_restaurant_id' => '42', 'delishio_mode' => 'test', 'delishio_signature' => hash_hmac('sha256', '42:test', (string) config('app.key'))]]]]]];
+    expect($this->gateway->provisionAccount($restaurant, 'US')->id)->toBe('acct_recovered');
+    expect($this->transport->calls)->toHaveCount(1);
+});
+test('onboarding links point to the correct return and refresh pages', function () {
+    $this->transport->responses = [['body' => ['object' => 'account_link', 'url' => 'https://connect.stripe.com/setup/test']]];
+    $this->gateway->onboardingLink('acct_restaurant', 'https://delishio.com/admin/settings?stripe=return', 'https://delishio.com/admin/settings?stripe=refresh');
+    expect($this->transport->calls[0]['params'])->toBe(['account' => 'acct_restaurant', 'type' => 'account_onboarding', 'return_url' => 'https://delishio.com/admin/settings?stripe=return', 'refresh_url' => 'https://delishio.com/admin/settings?stripe=refresh']);
+});
+test('online payments require both charges and payouts and an active card capability', function (bool $charges, bool $payouts, string $capability) {
+    config(['services.stripe.publishable_key' => 'pk_test_local', 'services.stripe.webhook_secret' => 'whsec_local']);
+    $this->transport->responses = [['body' => ['object' => 'account', 'id' => 'acct_restaurant', 'charges_enabled' => $charges, 'payouts_enabled' => $payouts, 'capabilities' => ['card_payments' => $capability]]]];
+    expect(fn () => $this->gateway->assertReady('acct_restaurant', 42))->toThrow(HttpException::class);
+})->with([[false, true, 'active'], [true, false, 'active'], [true, true, 'pending']]);
+
+test('unsigned Stripe metadata cannot redirect another restaurant to an existing account', function () {
+    $restaurant = new Restaurant(['name' => 'Target']);
+    $restaurant->forceFill(['id' => 42]);
+    $this->transport->responses = [['body' => ['object' => 'list', 'has_more' => false, 'data' => [['object' => 'account', 'id' => 'acct_attacker', 'metadata' => ['delishio_restaurant_id' => '42', 'delishio_mode' => 'test', 'delishio_signature' => 'forged']]]]], ['body' => ['object' => 'account', 'id' => 'acct_safe']]];
+    expect($this->gateway->provisionAccount($restaurant, 'US')->id)->toBe('acct_safe');
+    expect($this->transport->calls)->toHaveCount(2);
 });

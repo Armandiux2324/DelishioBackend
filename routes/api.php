@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\Chef\QueueController;
 use App\Http\Controllers\Api\Customer\CustomerApiController;
 use App\Http\Controllers\Api\ExternalPlatformSaleController;
 use App\Http\Controllers\Api\RestaurantController;
+use App\Http\Controllers\Api\StripeConnectionController;
 use App\Http\Controllers\Api\StripeWebhookController;
 use App\Http\Controllers\Api\Waiter\MenuItemController as WaiterMenuItemController;
 use App\Http\Controllers\Api\Waiter\OrderAdjustmentController;
@@ -89,6 +90,8 @@ Route::prefix('v1')->group(function () {
     Route::post('cash-registers/{cash_register}/close', [CashRegisterController::class, 'close'])
         ->middleware(['auth:sanctum', 'account.active', 'role:admin,waiter']);
     Route::middleware(['auth:sanctum', 'account.active', 'role:admin'])->prefix('admin')->group(function () {
+        Route::get('stripe-connect', [StripeConnectionController::class, 'show']);
+        Route::post('stripe-connect/onboarding', [StripeConnectionController::class, 'start'])->middleware('throttle:6,1,stripe-onboarding');
         Route::put('profile/pin', [ProfileController::class, 'updatePin'])->middleware('throttle:5,1');
         Route::get('dashboard', DashboardController::class)->name('admin.dashboard');
         Route::get('reports/payment-transactions', PaymentTransactionsReportController::class)->name('admin.reports.payment-transactions');
@@ -158,6 +161,8 @@ Route::prefix('v1')->group(function () {
         });
 
         Route::middleware(['auth:sanctum', 'account.active', 'role:super_admin'])->prefix('super-admin')->group(function () {
+            Route::get('restaurants/{restaurant}/stripe-connect', [StripeConnectionController::class, 'showRestaurant']);
+            Route::post('restaurants/{restaurant}/stripe-connect/onboarding', [StripeConnectionController::class, 'startRestaurant'])->middleware('throttle:6,1,stripe-onboarding');
             Route::apiResource('restaurants', RestaurantController::class)->except(['update', 'destroy'])->middleware('throttle:30,1');
             Route::put('restaurants/{restaurant}', [RestaurantController::class, 'update'])->name('restaurants.update')->middleware('throttle:30,1');
             Route::delete('/restaurants/{restaurant}', [RestaurantController::class, 'destroy'])->middleware('throttle:10,1');
