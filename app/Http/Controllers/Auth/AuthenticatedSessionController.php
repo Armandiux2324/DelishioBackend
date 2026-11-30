@@ -33,6 +33,11 @@ class AuthenticatedSessionController extends Controller
             return response()->json(['message' => __('Credenciales inválidas')], 401);
         }
 
+        return $this->respondWithSession($user);
+    }
+
+    public function respondWithSession(User $user): JsonResponse
+    {
         app()->setLocale($user->preferredLocale());
         $user->ensureCanAccess();
 

@@ -9,6 +9,25 @@
 
 ## Configuración de Delishio
 
+El acceso opcional con Google es exclusivo de Clientes. Después del pull ejecuta
+`composer install`, `php artisan migrate` y `php artisan optimize:clear`.
+`GOOGLE_CLIENT_ID` permite reemplazar el identificador público configurado para
+Delishio; no se necesita Client Secret. Registra el origen real de la PWA en
+Google Auth Platform (por ejemplo `http://localhost`, `http://localhost:4200` y
+`https://delishio.com`), sin rutas. El flujo utiliza el botón oficial y callback
+JavaScript, sin URI de redirección. No agregues APIs de Google a la caché PWA.
+
+Las cuentas existentes confirman su contraseña antes de vincular el identificador
+Google; nunca se vinculan solo por coincidencia de correo. Las cuentas nuevas
+completan nombre, teléfono y contraseña (alias opcional), conservando ambos métodos
+de acceso. Gmail y Workspace verificados permiten verificar el correo; los demás
+dominios conservan el OTP de correo. Se respetan 2FA, bajas y cuentas inactivas.
+Los desafíos y tickets duran 5 minutos y son de un solo uso. Laravel necesita
+acceso HTTPS a `www.googleapis.com` para verificar las firmas con claves cacheadas.
+Si hay CSP, permite el SDK `https://accounts.google.com/gsi/client` y las fuentes
+de Google Identity Services según su documentación oficial. No se solicita acceso
+a Drive, Calendar ni otros datos de Google.
+
 Después de actualizar, ejecuta `php artisan migrate` y `php artisan storage:link`.
 Configura `APP_URL` con la URL pública del backend: los logos PNG/JPG (máximo 2 MB)
 se guardan en `storage/app/public/logos/{id}-{nombre}/` y se publican mediante

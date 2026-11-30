@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'google' => ['client_id' => env('GOOGLE_CLIENT_ID', '490622533781-kn0ju2q244qbqdjbaeaurh5vrjat8h3r.apps.googleusercontent.com')],
     'stripe' => [
         'secret' => env('STRIPE_SECRET_KEY'),
         'publishable_key' => env('STRIPE_PUBLISHABLE_KEY'),

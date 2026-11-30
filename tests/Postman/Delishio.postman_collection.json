@@ -1134,6 +1134,152 @@
                   ]
                 }
               ]
+            },
+            {
+              "name": "Google (opcional; solo Cliente)",
+              "description": "Define run_google_sign_in=true para habilitar estas solicitudes. El credential debe proceder del SDK oficial de Google con google_nonce como nonce; no es un access token OAuth. Los tickets duran 5 minutos. No compartas ni exportes credenciales. Completar registro solicita nombre, teléfono y contraseña; vincular cuenta existente exige su contraseña actual. No acepta usuarios del personal. Si Google responde requires_2fa, usa Verificar 2FA customer con customer_ticket y customer_otp; no completes el registro otra vez.",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.environment.get('run_google_sign_in') !== 'true') pm.execution.skipRequest();"
+                    ]
+                  }
+                }
+              ],
+              "item": [
+                {
+                  "name": "1. Desafío Google",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Accept",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": "{{base_url}}/api/v1/auth/google/challenge",
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "pm.environment.unset('google_ticket'); pm.environment.unset('customer_ticket'); if (pm.response.code === 200) { const j=pm.response.json(); pm.environment.set('google_nonce',j.nonce); pm.environment.set('google_client_id',j.client_id); }"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "2. Validar credencial Google",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Accept",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": "{{base_url}}/api/v1/auth/google",
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"nonce\": \"{{google_nonce}}\",\n  \"credential\": \"{{google_credential}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "if (pm.response.code === 200) { const j=pm.response.json(); if(j.google_action && j.ticket)pm.environment.set('google_ticket',j.ticket); if(j.requires_2fa)pm.environment.set('customer_ticket',j.ticket); if(j.access_token)pm.environment.set('customer_token',j.access_token); }"
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "3. Completar o vincular Cliente",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Accept",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      }
+                    ],
+                    "url": "{{base_url}}/api/v1/auth/google/complete",
+                    "auth": {
+                      "type": "noauth"
+                    },
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"ticket\": \"{{google_ticket}}\",\n  \"name\": \"Cliente Google\",\n  \"phone\": \"5559998877\",\n  \"locale\": \"es\",\n  \"password\": \"{{customer_password}}\",\n  \"password_confirmation\": \"{{customer_password}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "if (pm.response.code === 200) { const j=pm.response.json(); pm.environment.unset('google_ticket'); if(j.requires_2fa)pm.environment.set('customer_ticket',j.ticket); if(j.access_token)pm.environment.set('customer_token',j.access_token); }"
+                        ]
+                      }
+                    },
+                    {
+                      "listen": "prerequest",
+                      "script": {
+                        "type": "text/javascript",
+                        "exec": [
+                          "if (!pm.environment.get('google_ticket')) pm.execution.skipRequest();"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },

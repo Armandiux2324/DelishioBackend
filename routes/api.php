@@ -33,6 +33,7 @@ use App\Http\Controllers\Api\Waiter\OrderController;
 use App\Http\Controllers\Api\Waiter\OrderItemController;
 use App\Http\Controllers\Api\WorkShiftController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\Auth\GoogleSessionController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\ProfileController;
@@ -137,6 +138,9 @@ Route::prefix('v1')->group(function () {
     });
 
     Route::prefix('auth')->group(function () {
+        Route::post('/google/challenge', [GoogleSessionController::class, 'challenge'])->middleware('throttle:20,1,google-challenge');
+        Route::post('/google', [GoogleSessionController::class, 'store'])->middleware('throttle:6,1,google-login');
+        Route::post('/google/complete', [GoogleSessionController::class, 'complete'])->middleware('throttle:6,1,google-complete');
         Route::post('/register', [RegisteredUserController::class, 'store'])->middleware('throttle:6,1');
         Route::post('/verify-email', [VerifyEmailController::class, 'verify'])->middleware('throttle:6,1');
         Route::post('/verify-email/resend', [VerifyEmailController::class, 'resend'])->middleware('throttle:3,1');

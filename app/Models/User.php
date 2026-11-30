@@ -22,7 +22,7 @@ use Laravel\Sanctum\HasApiTokens;
     'password',
     'user_type',
     'locale'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'google_subject'])]
 
 class User extends Authenticatable implements HasLocalePreference
 {
