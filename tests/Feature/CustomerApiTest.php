@@ -680,3 +680,28 @@ test('a restaurant with incomplete Stripe setup cannot start charging a customer
     expect($this->intentCreates)->toBe(0);
     expect(AdvanceOrderPayment::withoutGlobalScope('restaurant')->where('order_id', $id)->sole()->payment_intent_id)->toBeNull();
 });
+
+test('an authorization webhook reaches Chef polling without running the reconciliation command', function () {
+    $id = clientOrder();
+    clientIntent($id);
+    clientAuthorize($id)->assertOk();
+    expect(AdvanceOrderPayment::withoutGlobalScope('restaurant')->where('order_id', $id)->value('status'))->toBe('captured');
+    $this->actingAs($this->chefA, 'sanctum')->getJson('/api/v1/chef/queue')->assertOk()->assertJsonFragment(['order_id' => $id, 'status' => 'pending']);
+    expect($this->captures)->toBe(1);
+});
+
+test('reconciliation identifies a failed payment and the next run recovers without a second capture', function () {
+    $id = clientOrder();
+    $intentId = clientIntent($id);
+    $data = $this->intents[$intentId]->toArray();
+    $data['status'] = 'requires_capture';
+    $data['amount_capturable'] = $data['amount'];
+    $this->intents[$intentId] = PaymentIntent::constructFrom($data);
+    $paymentId = AdvanceOrderPayment::withoutGlobalScope('restaurant')->where('order_id', $id)->value('id');
+    $this->captureLost = true;
+    $this->artisan('payments:reconcile')->expectsOutputToContain('Payment '.$paymentId.':')->assertFailed();
+    $this->captureLost = false;
+    $this->artisan('payments:reconcile')->assertSuccessful();
+    expect(AdvanceOrderPayment::withoutGlobalScope('restaurant')->whereKey($paymentId)->value('status'))->toBe('captured');
+    expect($this->captures)->toBe(1);
+});

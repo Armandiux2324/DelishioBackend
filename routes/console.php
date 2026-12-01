@@ -25,6 +25,7 @@ Artisan::command('payments:reconcile', function () {
                 app(CustomerOrderService::class)->reconcile($payment);
             } catch (Throwable $exception) {
                 $failed++;
+                $this->error("Payment {$payment->id}: ".$exception::class);
                 report($exception);
             }
         }
@@ -36,4 +37,5 @@ Artisan::command('payments:reconcile', function () {
 Artisan::command('payments:retry-refunds', fn () => $this->call('payments:reconcile'))
     ->purpose('Compatibility alias for payments:reconcile');
 
-Schedule::command('payments:reconcile')->everyMinute()->withoutOverlapping();
+Schedule::command('payments:reconcile')->everyMinute()->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/payments-reconcile.log'));

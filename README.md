@@ -187,3 +187,25 @@ Fuentes: [alta alojada v2](https://docs.stripe.com/connect/saas/tasks/onboard),
 [migración a v2](https://docs.stripe.com/connect/accounts-v2/migrate-integration),
 [cobros directos](https://docs.stripe.com/connect/direct-charges),
 [pruebas](https://docs.stripe.com/testing).
+
+### Listener local en Windows y scheduler
+
+En PowerShell, desde el backend, ejecuta `pwsh -File scripts/stripe-listen.ps1`.
+Requiere PHP, Stripe CLI y PowerShell 7 en PATH. El script usa exclusivamente
+STRIPE_SECRET_KEY de pruebas del .env, sin ponerla en argumentos ni imprimirla;
+no depende del sandbox elegido por stripe login. Sincroniza el secreto del webhook
+local y mantiene la escucha de los tres eventos de pago. No lo uses en producción.
+
+Después de cambiar claves o firma reinicia `php artisan schedule:work`, los workers
+y el backend: los procesos abiertos pueden conservar variables del entorno anterior.
+Mantén listener y scheduler abiertos durante el desarrollo. En producción, configura
+el destino HTTPS de eventos conectados en Stripe y cron cada minuto para
+`php artisan schedule:run` desde la carpeta del proyecto. El listener CLI no sustituye
+ese destino de producción. No se requiere ejecutar payments:reconcile a mano.
+
+Los fallos del comando indican el ID de pago sin imprimir datos bancarios; el scheduler
+guarda su salida en storage/logs/payments-reconcile.log. laravel.log conserva la
+excepción y el código/ID de solicitud de Stripe. Si CLI escucha otra cuenta, el webhook
+no llegará aunque el secreto de firma coincida.
+
+Prueba del listener sin red: `pwsh -File tests/StripeListenerTest.ps1`.
