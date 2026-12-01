@@ -53,11 +53,11 @@ test('the actual SDK sends server amount currency direct account and stable idem
     $call = $this->transport->calls[0];
     expect($call['method'])->toBe('post')->and($call['absUrl'])->toBe('https://api.stripe.com/v1/payment_intents')
         ->and($call['params']['amount'])->toBe(11330)->and($call['params']['currency'])->toBe('usd')
-        ->and($call['params']['payment_method_types'])->toBe(['card'])
+        ->and($call['params'])->not->toHaveKey('payment_method_types')
         ->and($call['params']['capture_method'])->toBe('manual')
         ->and($call['params']['metadata']['delishio_order_id'])->toBe('42')
         ->and(implode("\n", $call['headers']))->toContain('Stripe-Account: acct_restaurant')
-        ->toContain('Idempotency-Key: delishio-intent-11111111-1111-4111-8111-111111111111');
+        ->toContain('Idempotency-Key: delishio-intent-dynamic-11111111-1111-4111-8111-111111111111');
 });
 
 test('capture and void use the original connected account and stable operation keys', function (string $operation, string $status, string $endpoint) {

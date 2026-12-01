@@ -100,10 +100,11 @@ class StripeConnectGateway
 
     public function createIntent(AdvanceOrderPayment $payment): PaymentIntent
     {
+        // Version the changed request so cached failures from explicit payment methods cannot block retries.
         return $this->request(fn (StripeClient $stripe) => $stripe->paymentIntents->create([
             'amount' => $this->minorUnits($payment->amount), 'currency' => strtolower($payment->currency),
-            'payment_method_types' => ['card'], 'capture_method' => 'manual', 'metadata' => ['delishio_order_id' => (string) $payment->order_id],
-        ], ['stripe_account' => $payment->stripe_account_id, 'idempotency_key' => 'delishio-intent-'.$payment->request_key]));
+            'capture_method' => 'manual', 'metadata' => ['delishio_order_id' => (string) $payment->order_id],
+        ], ['stripe_account' => $payment->stripe_account_id, 'idempotency_key' => 'delishio-intent-dynamic-'.$payment->request_key]));
     }
 
     public function retrieveIntent(AdvanceOrderPayment $payment): PaymentIntent
