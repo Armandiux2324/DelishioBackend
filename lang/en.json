@@ -129,5 +129,8 @@
     "La cuenta Stripe pertenece a otro entorno.": "The Stripe account belongs to another environment.",
     "La cuenta Stripe no corresponde al restaurante.": "The Stripe account does not belong to this restaurant.",
     "Hay más de una cuenta Stripe asociada. Solicita una revisión.": "More than one Stripe account is associated. Request a review.",
-    "El restaurante todavía no tiene habilitados los cobros en línea.": "Online payments are not yet enabled for this restaurant."
+    "El restaurante todavía no tiene habilitados los cobros en línea.": "Online payments are not yet enabled for this restaurant.",
+    "La clave de Stripe no tiene acceso a esta operación. El responsable de Delishio debe revisar las credenciales y sus permisos.": "The Stripe key cannot access this operation. The Delishio operator must check the credentials and permissions.",
+    "Completa la configuración de Connect de Delishio en Stripe antes de conectar restaurantes.": "Complete Delishio Connect setup in Stripe before connecting restaurants.",
+    "Stripe no admite esta combinación de país del restaurante y plataforma. Revisa la configuración de Connect.": "Stripe does not support this restaurant and platform country combination. Check Connect setup."
 }

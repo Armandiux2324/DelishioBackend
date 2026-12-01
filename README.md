@@ -100,7 +100,9 @@ The Laravel framework is open-sourced software licensed under the [MIT license](
 
 ## Stripe Connect: comenzar desde cero
 
-Delishio usa cobros directos en la cuenta conectada de cada restaurante. `acct_...`
+Delishio usa Accounts v2 para crear, recuperar y consultar cuentas y generar enlaces
+de alta. Los cobros directos y reembolsos continúan con PaymentIntents de Payments v1
+en la cuenta conectada de cada restaurante. `acct_...`
 es su identificador técnico, no una clave ni un número bancario. Ya no se edita
 manualmente. El Admin configura Stripe desde Configuración y el Super Admin desde
 la edición del restaurante. Stripe recopila los datos fiscales y bancarios en su
@@ -124,7 +126,7 @@ formulario seguro, con dashboard completo para el restaurante.
 3. Instala Stripe CLI, ejecuta `stripe login` en ese entorno y deja corriendo:
 
    ```bash
-   stripe listen --forward-connect-to http://localhost:8000/api/v1/stripe/webhook
+   stripe listen --events payment_intent.amount_capturable_updated,payment_intent.succeeded,payment_intent.canceled --forward-connect-to http://localhost:8000/api/v1/stripe/webhook
    ```
 
    Copia el `whsec_...` que imprime en el `.env`. Es la firma del webhook local,
@@ -165,6 +167,23 @@ Postman: Restaurant / Super Admin y Settings / Admin, subcarpetas Stripe Connect
 Habilita `run_stripe_tests=true` después de configurar el servidor. El GET guarda el
 ID de cuenta; abre manualmente en navegador la URL del POST y vuelve a consultar.
 
-Fuentes: [alta alojada](https://docs.stripe.com/connect/standard-accounts),
+No se necesita STRIPE_SUPPRESS_NOTICES ni recrear las cuentas conectadas existentes.
+Se conserva su identificador y se consulta mediante v2. Una cuenta recién creada con
+v1 puede tardar hasta diez minutos en estar disponible en v2; espera y reintenta si
+Stripe aún no la encuentra. No borres el ID ni crees otra cuenta manualmente.
+
+El estado se consulta al abrir Configuración, al actualizarlo y antes de emitir un
+pago; no depende de eventos de cuenta almacenados. El webhook actual recibe los
+tres eventos snapshot de PaymentIntent indicados arriba. No envíes eventos thin
+de Accounts v2 a ese endpoint: no se consumen en este flujo.
+
+Si devuelve 503, revisa el mensaje y el log stripe_request_failed: guarda código,
+estado HTTP e ID de solicitud, sin incluir claves ni el diagnóstico privado. Los
+errores de permisos, alta de Connect y países muestran indicaciones específicas.
+Una clave restringida debe tener acceso a Accounts v2, Account Links, cuentas
+conectadas, PaymentIntents y reembolsos para las operaciones utilizadas.
+
+Fuentes: [alta alojada v2](https://docs.stripe.com/connect/saas/tasks/onboard),
+[migración a v2](https://docs.stripe.com/connect/accounts-v2/migrate-integration),
 [cobros directos](https://docs.stripe.com/connect/direct-charges),
 [pruebas](https://docs.stripe.com/testing).

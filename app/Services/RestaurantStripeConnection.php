@@ -4,7 +4,7 @@ namespace App\Services;
 
 use App\Models\Restaurant;
 use Illuminate\Support\Facades\DB;
-use Stripe\Account;
+use Stripe\V2\Core\Account;
 
 class RestaurantStripeConnection
 {
@@ -17,16 +17,17 @@ class RestaurantStripeConnection
         if ($account) {
             $this->checkOwner($restaurant, $account);
         }
-        $ready = $account && ($account->charges_enabled ?? false) && ($account->payouts_enabled ?? false)
-            && ($account->capabilities->card_payments ?? null) === 'active';
-        $dashboard = $account->controller->stripe_dashboard->type ?? ($account->type ?? null);
+        $charges = ! ($account->closed ?? false) && ($account->configuration->merchant->capabilities->card_payments->status ?? null) === 'active';
+        $payouts = ! ($account->closed ?? false) && ($account->configuration->merchant->capabilities->stripe_balance->payouts->status ?? null) === 'active';
+        $ready = $charges && $payouts;
+        $dashboard = $account->dashboard ?? null;
 
         return ['platform_configured' => $configured, 'connected' => $restaurant->stripe_account_id !== null,
             'account_id' => $restaurant->stripe_account_id, 'ready' => (bool) $ready,
-            'charges_enabled' => (bool) ($account->charges_enabled ?? false), 'payouts_enabled' => (bool) ($account->payouts_enabled ?? false),
-            'details_submitted' => (bool) ($account->details_submitted ?? false), 'country' => $account->country ?? null,
+            'charges_enabled' => $charges, 'payouts_enabled' => $payouts,
+            'country' => $account->identity->country ?? null,
             'mode' => config('services.stripe.livemode') ? 'live' : 'test',
-            'dashboard_url' => in_array($dashboard, ['full', 'standard'], true) ? 'https://dashboard.stripe.com/' : ($dashboard === 'express' ? 'https://connect.stripe.com/express_login' : null)];
+            'dashboard_url' => in_array($dashboard, ['full'], true) ? 'https://dashboard.stripe.com/' : ($dashboard === 'express' ? 'https://connect.stripe.com/express_login' : null)];
     }
 
     public function start(Restaurant $restaurant, ?string $country, bool $superAdmin): array
@@ -61,7 +62,7 @@ class RestaurantStripeConnection
     private function checkOwner(Restaurant $restaurant, Account $account): void
     {
         abort_if(! empty($account->metadata->delishio_mode) && $account->metadata->delishio_mode !== (config('services.stripe.livemode') ? 'live' : 'test'), 409, __('La cuenta Stripe pertenece a otro entorno.'));
-        abort_if(($account->deleted ?? false) || (! empty($account->metadata->delishio_restaurant_id)
+        abort_if(($account->closed ?? false) || (! empty($account->metadata->delishio_restaurant_id)
             && $account->metadata->delishio_restaurant_id !== (string) $restaurant->id), 409, __('La cuenta Stripe no corresponde al restaurante.'));
     }
 }

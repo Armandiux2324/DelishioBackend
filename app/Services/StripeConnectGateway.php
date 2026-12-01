@@ -7,13 +7,13 @@ use App\Models\Restaurant;
 use Brick\Math\BigDecimal;
 use Closure;
 use Illuminate\Support\Facades\Log;
-use Stripe\Account;
-use Stripe\AccountLink;
 use Stripe\Exception\ApiErrorException;
 use Stripe\HttpClient\CurlClient;
 use Stripe\PaymentIntent;
 use Stripe\Refund;
 use Stripe\StripeClient;
+use Stripe\V2\Core\Account;
+use Stripe\V2\Core\AccountLink;
 
 class StripeConnectGateway
 {
@@ -29,7 +29,7 @@ class StripeConnectGateway
 
     public function retrieveAccount(string $id): Account
     {
-        return $this->request(fn (StripeClient $stripe) => $stripe->accounts->retrieve($id));
+        return $this->request(fn (StripeClient $stripe) => $stripe->v2->core->accounts->retrieve($id, ['include' => ['configuration.merchant', 'identity', 'requirements']]));
     }
 
     public function provisionAccount(Restaurant $restaurant, string $country): Account
@@ -41,7 +41,7 @@ class StripeConnectGateway
             $signature = hash_hmac('sha256', $restaurant->id.':'.$mode, $key);
             $found = null;
             // Recover an account even if the create response or DB commit was lost beyond Stripe's idempotency window.
-            foreach ($stripe->accounts->all(['limit' => 100])->autoPagingIterator() as $account) {
+            foreach ($stripe->v2->core->accounts->all(['limit' => 100])->autoPagingIterator() as $account) {
                 if (($account->metadata->delishio_restaurant_id ?? null) === (string) $restaurant->id
                     && ($account->metadata->delishio_mode ?? null) === $mode
                     && $this->validBinding($account, $restaurant->id, $mode)) {
@@ -53,12 +53,13 @@ class StripeConnectGateway
                 return $found;
             }
 
-            return $stripe->accounts->create(['country' => $country,
-                'controller' => ['stripe_dashboard' => ['type' => 'full'], 'fees' => ['payer' => 'account'],
-                    'losses' => ['payments' => 'stripe'], 'requirement_collection' => 'stripe'],
-                'capabilities' => ['card_payments' => ['requested' => true]],
-                'metadata' => ['delishio_restaurant_id' => (string) $restaurant->id, 'delishio_mode' => $mode, 'delishio_signature' => $signature]],
-                ['idempotency_key' => 'delishio-account-'.$restaurant->id.'-'.$mode.'-'.$country]);
+            return $stripe->v2->core->accounts->create(['display_name' => $restaurant->name,
+                'identity' => ['country' => $country], 'dashboard' => 'full',
+                'defaults' => ['responsibilities' => ['fees_collector' => 'stripe', 'losses_collector' => 'stripe']],
+                'configuration' => ['merchant' => ['capabilities' => ['card_payments' => ['requested' => true]]]],
+                'metadata' => ['delishio_restaurant_id' => (string) $restaurant->id, 'delishio_mode' => $mode, 'delishio_signature' => $signature],
+                'include' => ['configuration.merchant', 'identity', 'requirements']],
+                ['idempotency_key' => 'delishio-account-v2-'.$restaurant->id.'-'.$mode.'-'.$country]);
         });
     }
 
@@ -80,8 +81,10 @@ class StripeConnectGateway
 
     public function onboardingLink(string $id, string $returnUrl, string $refreshUrl): AccountLink
     {
-        return $this->request(fn (StripeClient $stripe) => $stripe->accountLinks->create([
-            'account' => $id, 'type' => 'account_onboarding', 'return_url' => $returnUrl, 'refresh_url' => $refreshUrl,
+        return $this->request(fn (StripeClient $stripe) => $stripe->v2->core->accountLinks->create([
+            'account' => $id, 'use_case' => ['type' => 'account_onboarding',
+                'account_onboarding' => ['return_url' => $returnUrl, 'refresh_url' => $refreshUrl,
+                    'collection_options' => ['fields' => 'eventually_due']]],
         ]));
     }
 
@@ -91,8 +94,8 @@ class StripeConnectGateway
         $account = $this->retrieveAccount($id);
         abort_if(! empty($account->metadata->delishio_mode) && $account->metadata->delishio_mode !== (config('services.stripe.livemode') ? 'live' : 'test'), 409, __('La cuenta Stripe pertenece a otro entorno.'));
         abort_if(! empty($account->metadata->delishio_restaurant_id) && $account->metadata->delishio_restaurant_id !== (string) $restaurantId, 409, __('La cuenta Stripe no corresponde al restaurante.'));
-        abort_unless(($account->charges_enabled ?? false) && ($account->payouts_enabled ?? false)
-            && ($account->capabilities->card_payments ?? null) === 'active', 409, __('El restaurante todavía no tiene habilitados los cobros en línea.'));
+        abort_unless(! ($account->closed ?? false) && ($account->configuration->merchant->capabilities->card_payments->status ?? null) === 'active'
+            && ($account->configuration->merchant->capabilities->stripe_balance->payouts->status ?? null) === 'active', 409, __('El restaurante todavía no tiene habilitados los cobros en línea.'));
     }
 
     public function createIntent(AdvanceOrderPayment $payment): PaymentIntent
@@ -187,8 +190,15 @@ class StripeConnectGateway
         try {
             return $callback(new StripeClient(['api_key' => $secret, 'max_network_retries' => 2]));
         } catch (ApiErrorException $exception) {
-            Log::warning('stripe_request_failed', ['stripe_code' => $exception->getStripeCode(), 'request_id' => $exception->getRequestId()]);
-            abort(503, __('No se pudo completar la operación con Stripe. Intenta nuevamente.'));
+            $code = $exception->getStripeCode();
+            Log::warning('stripe_request_failed', ['stripe_code' => $code, 'http_status' => $exception->getHttpStatus(), 'request_id' => $exception->getRequestId()]);
+            $message = match (true) {
+                $exception->getHttpStatus() === 401 || $exception->getHttpStatus() === 403 => 'La clave de Stripe no tiene acceso a esta operación. El responsable de Delishio debe revisar las credenciales y sus permisos.',
+                in_array($code, ['platform_registration_required', 'connect_profile_not_submitted', 'account_create_activation_required', 'accounts_v2_access_blocked', 'non_connect_platform_accounts_v2_access_blocked', 'connect_identity_not_verified', 'cannot_create_connected_account'], true) => 'Completa la configuración de Connect de Delishio en Stripe antes de conectar restaurantes.',
+                in_array($code, ['cross_border_connected_account_creation_not_allowed', 'capability_not_available_in_country', 'capability_not_available_in_platform_country'], true) => 'Stripe no admite esta combinación de país del restaurante y plataforma. Revisa la configuración de Connect.',
+                default => 'No se pudo completar la operación con Stripe. Intenta nuevamente.',
+            };
+            abort(503, __($message));
         }
     }
 }

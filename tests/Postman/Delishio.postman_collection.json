@@ -1721,7 +1721,7 @@
                         }
                       ]
                     },
-                    "description": "Requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta."
+                    "description": "Usa Accounts v2 y requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta."
                   },
                   "event": [
                     {
@@ -1761,7 +1761,7 @@
                         }
                       ]
                     },
-                    "description": "Requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta.",
+                    "description": "Usa Accounts v2 y requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta.",
                     "body": {
                       "mode": "raw",
                       "raw": "{\n  \"country\": \"US\"\n}",
@@ -2277,7 +2277,7 @@
                         }
                       ]
                     },
-                    "description": "Requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta."
+                    "description": "Usa Accounts v2 y requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta."
                   },
                   "event": [
                     {
@@ -2317,7 +2317,7 @@
                         }
                       ]
                     },
-                    "description": "Requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta.",
+                    "description": "Usa Accounts v2 y requiere plataforma Stripe de pruebas configurada. Abre la URL devuelta en el navegador. El país US/MX solo es necesario en el primer alta.",
                     "body": {
                       "mode": "raw",
                       "raw": "{\n  \"country\": \"US\"\n}",

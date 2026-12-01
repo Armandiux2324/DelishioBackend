@@ -8,8 +8,8 @@ use App\Support\RestaurantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Stripe\Account;
-use Stripe\AccountLink;
+use Stripe\V2\Core\Account;
+use Stripe\V2\Core\AccountLink;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -25,9 +25,9 @@ function stripeRestaurant(): array
 }
 function connectedStripeAccount(Restaurant $restaurant, bool $ready = false): Account
 {
-    return Account::constructFrom(['object' => 'account', 'id' => 'acct_restaurant'.$restaurant->id, 'country' => 'US',
-        'charges_enabled' => $ready, 'payouts_enabled' => $ready, 'details_submitted' => $ready, 'capabilities' => ['card_payments' => $ready ? 'active' : 'pending'],
-        'controller' => ['stripe_dashboard' => ['type' => 'full']], 'metadata' => ['delishio_restaurant_id' => (string) $restaurant->id, 'delishio_mode' => 'test']]);
+    return Account::constructFrom(['object' => 'v2.core.account', 'id' => 'acct_restaurant'.$restaurant->id, 'identity' => ['country' => 'US'],
+        'configuration' => ['merchant' => ['capabilities' => ['card_payments' => ['status' => $ready ? 'active' : 'pending'], 'stripe_balance' => ['payouts' => ['status' => $ready ? 'active' : 'pending']]]]],
+        'dashboard' => 'full', 'metadata' => ['delishio_restaurant_id' => (string) $restaurant->id, 'delishio_mode' => 'test']]);
 }
 function configuredStripe(): void
 {
@@ -135,4 +135,15 @@ test('super administrator logos use the same public storage as restaurant settin
     $this->post($url, ['_method' => 'PUT', 'logo' => UploadedFile::fake()->create('bad.png', 10, 'text/plain')], ['Accept' => 'application/json'])->assertUnprocessable();
     $this->post($url, ['_method' => 'PUT', 'logo' => UploadedFile::fake()->image('large.jpg')->size(2049)], ['Accept' => 'application/json'])->assertUnprocessable();
     expect(Storage::disk('public')->allFiles())->toHaveCount(1);
+});
+
+test('v2 readiness is false when included capability values are missing', function () {
+    [$restaurant, $admin] = stripeRestaurant();
+    configuredStripe();
+    $restaurant->update(['stripe_account_id' => 'acct_missing']);
+    $gateway = Mockery::mock(StripeConnectGateway::class)->makePartial();
+    $gateway->shouldReceive('retrieveAccount')->andReturn(Account::constructFrom(['object' => 'v2.core.account', 'id' => 'acct_missing', 'configuration' => null, 'identity' => null]));
+    $this->app->instance(StripeConnectGateway::class, $gateway);
+    $this->actingAs($admin, 'sanctum')->getJson('/api/v1/admin/stripe-connect')->assertOk()
+        ->assertJsonPath('data.ready', false)->assertJsonPath('data.charges_enabled', false)->assertJsonPath('data.payouts_enabled', false);
 });
