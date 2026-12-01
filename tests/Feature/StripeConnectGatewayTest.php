@@ -172,6 +172,7 @@ test('account provisioning uses the existing SDK with Stripe-managed requirement
     expect($this->gateway->provisionAccount($restaurant, 'MX')->id)->toBe('acct_new');
     $call = $this->transport->calls[1];
     expect($call['absUrl'])->toBe('https://api.stripe.com/v2/core/accounts');
+    expect($this->transport->calls[0]['params']['limit'])->toBe(20);
     expect($call['params']['identity']['country'])->toBe('MX');
     expect($call['params']['dashboard'])->toBe('full');
     expect($call['params']['defaults']['responsibilities'])->toBe(['fees_collector' => 'stripe', 'losses_collector' => 'stripe']);

@@ -41,7 +41,7 @@ class StripeConnectGateway
             $signature = hash_hmac('sha256', $restaurant->id.':'.$mode, $key);
             $found = null;
             // Recover an account even if the create response or DB commit was lost beyond Stripe's idempotency window.
-            foreach ($stripe->v2->core->accounts->all(['limit' => 100])->autoPagingIterator() as $account) {
+            foreach ($stripe->v2->core->accounts->all(['limit' => 20])->autoPagingIterator() as $account) {
                 if (($account->metadata->delishio_restaurant_id ?? null) === (string) $restaurant->id
                     && ($account->metadata->delishio_mode ?? null) === $mode
                     && $this->validBinding($account, $restaurant->id, $mode)) {
