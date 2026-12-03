@@ -264,3 +264,13 @@ test('catalog list pagination remains tenant scoped', function (string $resource
 test('category schema preserves indirect restaurant ownership', function () {
     expect(Schema::hasColumn('categories', 'restaurant_id'))->toBeFalse();
 });
+
+test('super category state is persistent validated and scoped to its restaurant', function () {
+    $id = $this->catalogA['super-categories']->id;
+    $this->actingAs($this->adminA, 'sanctum')->putJson('/api/v1/admin/super-categories/'.$id, ['active' => false])->assertOk()->assertJsonPath('data.active', false);
+    $this->getJson('/api/v1/admin/super-categories')->assertOk()->assertJsonPath('data.0.active', false)->assertJsonPath('data.0.categories_count', 1);
+    $this->putJson('/api/v1/admin/super-categories/'.$id, ['active' => 'suspended'])->assertUnprocessable();
+    $this->actingAs($this->adminB, 'sanctum')->putJson('/api/v1/admin/super-categories/'.$id, ['active' => true])->assertNotFound();
+    $this->actingAs($this->adminA, 'sanctum')->getJson('/api/v1/admin/super-categories/'.$id)->assertOk()->assertJsonPath('data.active', false);
+    $this->putJson('/api/v1/admin/super-categories/'.$id, ['active' => true])->assertOk()->assertJsonPath('data.active',true);
+});

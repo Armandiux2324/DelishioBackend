@@ -14,6 +14,7 @@ class CategoryResource extends JsonResource
             'super_category_id' => $this->super_category_id,
             'name' => $this->name,
             'description' => $this->description,
+            'menu_items_count' => $this->whenCounted('menuItems'),
         ];
     }
 }

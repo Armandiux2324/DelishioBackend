@@ -11,13 +11,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['restaurant_id', 'name', 'tax_class_id'])]
+#[Fillable(['restaurant_id', 'name', 'tax_class_id', 'active'])]
 class SuperCategory extends Model
 {
     /** @use HasFactory<SuperCategoryFactory> */
     use BelongsToRestaurant, HasFactory, SoftDeletes;
 
     public $timestamps = false;
+
+    protected function casts(): array
+    {
+        return ['active' => 'boolean'];
+    }
 
     protected static function booted(): void
     {

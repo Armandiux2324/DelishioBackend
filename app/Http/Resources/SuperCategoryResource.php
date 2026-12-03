@@ -14,6 +14,8 @@ class SuperCategoryResource extends JsonResource
             'restaurant_id' => $this->restaurant_id,
             'name' => $this->name,
             'tax_class_id' => $this->tax_class_id,
+            'active' => (bool) $this->active,
+            'categories_count' => $this->whenCounted('categories'),
         ];
     }
 }

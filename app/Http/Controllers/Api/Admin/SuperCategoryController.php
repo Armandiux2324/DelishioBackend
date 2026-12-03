@@ -15,7 +15,7 @@ class SuperCategoryController extends Controller
 {
     public function index(): AnonymousResourceCollection
     {
-        return SuperCategoryResource::collection(SuperCategory::orderBy('name')->orderBy('id')->paginate(20));
+        return SuperCategoryResource::collection(SuperCategory::withCount('categories')->orderBy('name')->orderBy('id')->paginate(20));
     }
 
     public function store(SuperCategoryRequest $request): JsonResponse

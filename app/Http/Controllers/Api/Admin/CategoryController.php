@@ -15,7 +15,7 @@ class CategoryController extends Controller
 {
     public function index(): AnonymousResourceCollection
     {
-        return CategoryResource::collection(Category::orderBy('name')->orderBy('id')->paginate(20));
+        return CategoryResource::collection(Category::withCount('menuItems')->orderBy('name')->orderBy('id')->paginate(20));
     }
 
     public function store(CategoryRequest $request): JsonResponse
