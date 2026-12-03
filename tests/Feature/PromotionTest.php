@@ -10,7 +10,10 @@ use App\Models\Restaurant;
 use App\Models\User;
 use App\Support\RestaurantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -258,4 +261,63 @@ test('suspended restaurants cannot manage promotions with existing tokens', func
     $this->restaurantA->update(['status' => 'suspended']);
     $this->withToken($token)->getJson('/api/v1/admin/promotions')->assertForbidden();
     $this->postJson('/api/v1/admin/promotions', $this->payload)->assertForbidden();
+});
+
+test('promotion images are stored per restaurant and exposed through the API', function () {
+    Storage::fake('public');
+    $image = UploadedFile::fake()->image('deal.png');
+    $response = $this->post('/api/v1/admin/promotions', ['payload' => json_encode($this->payload), 'image' => $image], ['Accept' => 'application/json'])->assertCreated();
+    $promotion = Promotion::findOrFail($response->json('data.id'));
+    expect($promotion->image_path)->toStartWith('promotions/'.$this->restaurantA->id.'/'.$promotion->id.'/');
+    Storage::disk('public')->assertExists($promotion->image_path);
+    $url = Storage::disk('public')->url($promotion->image_path);
+    $response->assertJsonPath('data.image_url', $url)->assertJsonPath('data.menu_item_ids', $this->payload['menu_item_ids']);
+    $this->putJson('/api/v1/admin/promotions/'.$promotion->id, ['name' => 'Updated'])->assertOk()->assertJsonPath('data.image_url', $url);
+    $this->getJson('/api/v1/admin/promotions')->assertOk()->assertJsonPath('data.0.image_url', $url);
+});
+test('multipart updates replace images and preserve empty targets null schedules and false flags', function () {
+    Storage::fake('public');
+    $image = UploadedFile::fake()->image('old.jpg');
+    $created = $this->post('/api/v1/admin/promotions', $this->payload + ['image' => $image], ['Accept' => 'application/json'])->assertCreated();
+    $promotion = Promotion::findOrFail($created->json('data.id'));
+    $old = $promotion->image_path;
+    $response = $this->post('/api/v1/admin/promotions/'.$promotion->id, ['_method' => 'PUT', 'payload' => json_encode(['active' => false, 'menu_item_ids' => [], 'category_ids' => [], 'time_start' => null, 'time_end' => null, 'days_of_week' => null]), 'image' => UploadedFile::fake()->image('new.png')], ['Accept' => 'application/json'])->assertOk()
+        ->assertJsonPath('data.active', false)->assertJsonPath('data.menu_item_ids', [])->assertJsonPath('data.category_ids', [])->assertJsonPath('data.time_start', null);
+    $new = $promotion->fresh()->image_path;
+    expect($new)->not->toBe($old);
+    Storage::disk('public')->assertExists($new);
+    Storage::disk('public')->assertMissing($old);
+});
+test('promotion images cannot be replaced from another restaurant', function () {
+    Storage::fake('public');
+    $response = $this->post('/api/v1/admin/promotions', $this->payload + ['image' => UploadedFile::fake()->image('deal.png')], ['Accept' => 'application/json'])->assertCreated();
+    $id = $response->json('data.id');
+    $path = Promotion::findOrFail($id)->image_path;
+    $this->actingAs($this->adminB, 'sanctum')->post('/api/v1/admin/promotions/'.$id, ['_method' => 'PUT', 'image' => UploadedFile::fake()->image('other.png')], ['Accept' => 'application/json'])->assertNotFound();
+    Storage::disk('public')->assertExists($path);
+    expect(Storage::disk('public')->allFiles())->toHaveCount(1);
+});
+test('image validation rejects unsupported oversized and disguised files without storing them', function (string $case) {
+    Storage::fake('public');
+    $file = match ($case) {
+        'large' => UploadedFile::fake()->image('large.png')->size(2049),'svg' => UploadedFile::fake()->createWithContent('image.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>'),'disguised' => UploadedFile::fake()->createWithContent('image.png', 'not an image'),'extension' => UploadedFile::fake()->image('image.gif')
+    };
+    $this->post('/api/v1/admin/promotions', $this->payload + ['image' => $file], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('image');
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+})->with(['large', 'svg', 'disguised', 'extension']);
+test('image paths are server owned and malformed multipart payloads are rejected', function () {
+    $this->postJson('/api/v1/admin/promotions', $this->payload + ['image_path' => 'foreign.png'])->assertUnprocessable()->assertJsonValidationErrors('image_path');
+    $this->postJson('/api/v1/admin/promotions', $this->payload + ['image_url' => 'https://example.test/picture.png'])->assertUnprocessable()->assertJsonValidationErrors('image_url');
+    $this->postJson('/api/v1/admin/promotions', ['payload' => 'invalid'])->assertUnprocessable()->assertJsonValidationErrors('payload');
+    $this->postJson('/api/v1/admin/promotions', ['payload' => '42'])->assertUnprocessable()->assertJsonValidationErrors('payload');
+});
+
+test('failed promotion persistence removes uploaded files and rolls back associations', function () {
+    Storage::fake('public');
+    Event::listen('eloquent.created: '.PromotionCategory::class, function () {
+        throw new RuntimeException('Target persistence failed');
+    });
+    $this->post('/api/v1/admin/promotions', $this->payload + ['image' => UploadedFile::fake()->image('deal.png')], ['Accept' => 'application/json'])->assertStatus(500);
+    expect(Promotion::count())->toBe(0);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
 });

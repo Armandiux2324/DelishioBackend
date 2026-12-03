@@ -19,6 +19,12 @@ class PromotionRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        if ($this->has('payload')) {
+            ValidatorFacade::make($this->only('payload'), ['payload' => ['required', 'string', 'json']])->validate();
+            $payload = json_decode($this->input('payload'), true);
+            ValidatorFacade::make(['payload' => $payload], ['payload' => ['array']])->validate();
+            $this->merge($payload);
+        }
         foreach (['time_start', 'time_end'] as $field) {
             $value = $this->input($field);
             if (is_string($value) && preg_match('/\\A[0-9]{2}:[0-9]{2}\\z/', $value)) {
@@ -32,6 +38,8 @@ class PromotionRequest extends FormRequest
         $presence = $this->isMethod('POST') ? 'required' : 'sometimes';
 
         return [
+            'image' => ['sometimes', 'required', 'image', 'dimensions:min_width=1,min_height=1', 'mimes:jpg,jpeg,png', 'extensions:jpg,jpeg,png', 'max:2048'],
+            'image_url' => ['missing'], 'image_path' => ['missing'],
             'name' => [$presence, 'filled', 'string', 'max:255'],
             'condition_type' => [$presence, 'filled', 'in:min_amount,product_quantity,category_discount'],
             'condition_value' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],

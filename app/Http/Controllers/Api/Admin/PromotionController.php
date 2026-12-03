@@ -10,6 +10,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class PromotionController extends Controller
 {
@@ -20,12 +22,7 @@ class PromotionController extends Controller
 
     public function store(PromotionRequest $request): JsonResponse
     {
-        return DB::transaction(function () use ($request) {
-            $promotion = Promotion::create($request->safe()->except(['menu_item_ids', 'category_ids']));
-            $this->syncTargets($promotion, $request->validated());
-
-            return (new PromotionResource($promotion->load(['menuItems', 'categories'])))->response()->setStatusCode(201);
-        });
+        return (new PromotionResource($this->persist($request)))->response()->setStatusCode(201);
     }
 
     public function show(Promotion $promotion): PromotionResource
@@ -35,18 +32,7 @@ class PromotionController extends Controller
 
     public function update(PromotionRequest $request, Promotion $promotion): PromotionResource
     {
-        return DB::transaction(function () use ($request, $promotion) {
-            $promotion = Promotion::whereKey($promotion->id)->lockForUpdate()->firstOrFail();
-            $request->validateState($promotion, $request->validated());
-            $promotion->fill($request->safe()->except(['menu_item_ids', 'category_ids']));
-            if ($promotion->condition_type === 'category_discount') {
-                $promotion->condition_value = null;
-            }
-            $promotion->save();
-            $this->syncTargets($promotion, $request->validated());
-
-            return new PromotionResource($promotion->refresh()->load(['menuItems', 'categories']));
-        });
+        return new PromotionResource($this->persist($request, $promotion));
     }
 
     public function destroy(Promotion $promotion): Response
@@ -54,6 +40,46 @@ class PromotionController extends Controller
         DB::transaction(fn () => Promotion::whereKey($promotion->id)->lockForUpdate()->firstOrFail()->delete());
 
         return response()->noContent();
+    }
+
+    private function persist(PromotionRequest $request, ?Promotion $existing = null): Promotion
+    {
+        $path = null;
+        $previousPath = null;
+        try {
+            $promotion = DB::transaction(function () use ($request, $existing, &$path, &$previousPath) {
+                $promotion = $existing ? Promotion::whereKey($existing->id)->lockForUpdate()->firstOrFail() : new Promotion;
+                if ($existing) {
+                    $request->validateState($promotion, $request->validated());
+                }
+                $previousPath = $promotion->image_path;
+                $promotion->fill($request->safe()->except(['image', 'menu_item_ids', 'category_ids']));
+                if ($promotion->condition_type === 'category_discount') {
+                    $promotion->condition_value = null;
+                }
+                $promotion->save();
+                if ($request->hasFile('image')) {
+                    $path = $request->file('image')->store('promotions/'.$promotion->restaurant_id.'/'.$promotion->id, 'public');
+                    if ($path === false) {
+                        throw new \RuntimeException('Unable to store promotion image.');
+                    }
+                    $promotion->forceFill(['image_path' => $path])->save();
+                }
+                $this->syncTargets($promotion, $request->validated());
+
+                return $promotion->refresh()->load(['menuItems', 'categories']);
+            });
+        } catch (Throwable $exception) {
+            if (is_string($path)) {
+                Storage::disk('public')->delete($path);
+            }
+            throw $exception;
+        }
+        if (is_string($path) && is_string($previousPath)) {
+            DB::afterCommit(fn () => Storage::disk('public')->delete($previousPath));
+        }
+
+        return $promotion;
     }
 
     private function syncTargets(Promotion $promotion, array $data): void
