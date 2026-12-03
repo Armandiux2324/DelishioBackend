@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Inventory\InventoryFilterRequest;
 use App\Http\Requests\Inventory\StoreInventoryLossRequest;
 use App\Http\Resources\InventoryLossResource;
 use App\Models\InventoryItem;
@@ -15,9 +16,9 @@ use Illuminate\Validation\ValidationException;
 
 class InventoryLossController extends Controller
 {
-    public function index(): AnonymousResourceCollection
+    public function index(InventoryFilterRequest $request): AnonymousResourceCollection
     {
-        return InventoryLossResource::collection(InventoryLoss::orderByDesc('created_at')->orderByDesc('id')->paginate(20));
+        return InventoryLossResource::collection(InventoryLoss::with(['inventoryItem', 'registeredBy.user'])->when($request->filled('employee_id'), fn ($query) => $query->where('registered_by_employee_id', $request->integer('employee_id')))->when($request->filled('inventory_item_id'), fn ($query) => $query->where('inventory_item_id', $request->integer('inventory_item_id')))->orderByDesc('created_at')->orderByDesc('id')->paginate(20));
     }
 
     public function show(InventoryLoss $inventoryLoss): InventoryLossResource

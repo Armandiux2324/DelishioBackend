@@ -13,6 +13,7 @@ use App\Models\SuperCategory;
 use App\Models\TaxClass;
 use App\Models\User;
 use App\Support\RestaurantContext;
+use Brick\Math\BigDecimal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -399,3 +400,19 @@ test('suspension or deactivation blocks confirmation with previously issued toke
     }
     $this->withToken($token)->postJson('/api/v1/waiter/orders/'.$order.'/confirm')->assertForbidden();
 })->with(['suspended', 'inactive']);
+
+test('inventory activity and alerts follow confirmed recipe consumption without double deduction', function () {
+    $order = waiterDraft();
+    waiterLine($order, $this->menuA->id, 2);
+    $this->actingAs($this->adminA, 'sanctum');
+    $this->ingredientA->update(['low_stock_threshold' => '9.750', 'unit_cost' => '10.00']);
+    $before = $this->getJson('/api/v1/admin/inventory/summary')->assertOk()->json('data.value');
+    $this->actingAs($this->waiterA, 'sanctum')->postJson('/api/v1/waiter/orders/'.$order.'/confirm')->assertOk();
+    $this->postJson('/api/v1/waiter/orders/'.$order.'/confirm')->assertConflict();
+    $this->actingAs($this->adminA, 'sanctum');
+    $this->getJson('/api/v1/admin/inventory-items/'.$this->ingredientA->id)->assertOk()->assertJsonPath('data.current_stock', '9.750')->assertJsonPath('data.low_stock', true);
+    $summary = $this->getJson('/api/v1/admin/inventory/summary')->assertOk();
+    expect((string) BigDecimal::of($before)->minus($summary->json('data.value'))->toScale(2))->toBe('2.50');
+    $this->getJson('/api/v1/admin/inventory/movements?inventory_item_id='.$this->ingredientA->id)->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.type', 'consumption')->assertJsonPath('data.0.quantity', '-0.250')->assertJsonPath('data.0.order_id', $order)->assertJsonPath('data.0.employee_name', $this->waiterA->name);
+    $this->actingAs($this->adminB, 'sanctum')->getJson('/api/v1/admin/inventory/movements')->assertOk()->assertJsonCount(0,'data');
+});

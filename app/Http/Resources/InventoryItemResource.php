@@ -16,6 +16,8 @@ class InventoryItemResource extends JsonResource
             'unit' => $this->unit,
             'unit_cost' => $this->unit_cost,
             'current_stock' => $this->current_stock,
+            'low_stock_threshold' => $this->low_stock_threshold,
+            'low_stock' => (float) $this->current_stock <= (float) $this->low_stock_threshold,
         ];
     }
 }

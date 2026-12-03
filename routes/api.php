@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\CustomerController;
 use App\Http\Controllers\Api\Admin\DashboardController;
 use App\Http\Controllers\Api\Admin\EmployeeController;
+use App\Http\Controllers\Api\Admin\InventoryActivityController;
 use App\Http\Controllers\Api\Admin\InventoryItemController;
 use App\Http\Controllers\Api\Admin\InventoryLossController;
 use App\Http\Controllers\Api\Admin\MenuItemController;
@@ -122,6 +123,9 @@ Route::prefix('v1')->group(function () {
         Route::put('employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
         Route::apiResource('menu-items', MenuItemController::class)->except(['update']);
         Route::put('menu-items/{menu_item}', [MenuItemController::class, 'update'])->name('menu-items.update');
+        Route::get('inventory/summary', [InventoryActivityController::class, 'summary']);
+        Route::get('inventory/movements', [InventoryActivityController::class, 'index']);
+        Route::post('inventory-items/{inventory_item}/adjustments', [InventoryActivityController::class, 'adjust']);
         Route::apiResource('inventory-items', InventoryItemController::class)->except(['update']);
         Route::put('inventory-items/{inventory_item}', [InventoryItemController::class, 'update'])->name('inventory-items.update');
         Route::apiResource('inventory-losses', InventoryLossController::class)->only(['index', 'show', 'store']);

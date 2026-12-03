@@ -12,6 +12,8 @@ class InventoryLossResource extends JsonResource
         return [
             'id' => $this->id,
             'inventory_item_id' => $this->inventory_item_id,
+            'ingredient_name' => $this->inventoryItem?->name,
+            'registered_by_name' => $this->registeredBy?->user?->name,
             'quantity' => $this->quantity,
             'reason' => $this->reason,
             'registered_by_employee_id' => $this->registered_by_employee_id,

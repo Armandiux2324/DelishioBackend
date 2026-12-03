@@ -20,6 +20,7 @@ class InventoryItemRequest extends FormRequest
             'unit' => [$presence, 'filled', 'in:g,kg,oz,lb,ml,l,fl_oz,gal,pza'],
             'unit_cost' => [$presence, 'filled', 'numeric', 'min:0', 'max:999999.9999', 'decimal:0,4'],
             'current_stock' => [$presence, 'filled', 'numeric', 'min:0', 'max:999999999.999', 'decimal:0,3'],
+            'low_stock_threshold' => ['sometimes', 'required', 'numeric', 'min:0', 'max:999999999.999', 'decimal:0,3'],
             'id' => ['missing'],
             'restaurant_id' => ['missing'],
             'deleted_at' => ['missing'],

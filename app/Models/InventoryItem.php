@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['restaurant_id', 'name', 'unit', 'unit_cost', 'current_stock'])]
+#[Fillable(['restaurant_id', 'name', 'unit', 'unit_cost', 'current_stock', 'low_stock_threshold'])]
 class InventoryItem extends Model
 {
     /** @use HasFactory<InventoryItemFactory> */
@@ -18,15 +18,18 @@ class InventoryItem extends Model
 
     public $timestamps = false;
 
+    protected $attributes = ['low_stock_threshold' => '1.000'];
+
     protected function casts(): array
     {
-        return ['unit_cost' => 'decimal:4', 'current_stock' => 'decimal:3'];
+        return ['unit_cost' => 'decimal:4', 'current_stock' => 'decimal:3', 'low_stock_threshold' => 'decimal:3'];
     }
 
     protected static function booted(): void
     {
         static::saving(function (InventoryItem $item) {
             if ($item->exists && $item->isDirty('unit')) {
+                abort_if(InventoryAdjustment::where('inventory_item_id', $item->id)->exists(), 409, __('La unidad no se puede cambiar después de registrar ajustes.'));
                 abort_if($item->losses()->exists(), 409, __('La unidad no se puede cambiar después de registrar pérdidas.'));
                 abort_if(InventoryMovement::where('inventory_item_id', $item->id)->exists(), 409, __('La unidad no se puede cambiar después de registrar consumos.'));
                 abort_if(MenuItemIngredient::where('inventory_item_id', $item->id)->exists(), 409, __('La unidad no se puede cambiar si el ingrediente forma parte de una receta.'));

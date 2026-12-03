@@ -42,7 +42,8 @@ test('administrators manage ingredients and absolute stock', function () {
     $url = '/api/v1/admin/inventory-items/'.$response->json('data.id');
     $this->getJson($url)->assertOk()->assertJsonPath('data.name', 'Harina');
     $this->putJson($url, ['current_stock' => '0.001'])->assertOk()->assertJsonPath('data.current_stock', '0.001');
-    $this->putJson($url, ['unit' => 'g', 'unit_cost' => '0'])->assertOk()->assertJsonPath('data.unit_cost', '0.0000');
+    $this->putJson($url, ['unit' => 'g'])->assertConflict();
+    $this->putJson($url, ['unit_cost' => '0'])->assertOk()->assertJsonPath('data.unit_cost', '0.0000');
     $this->getJson('/api/v1/admin/inventory-items')->assertOk()->assertJsonPath('meta.total', 2);
     $this->deleteJson($url)->assertNoContent();
     $this->assertSoftDeleted('inventory_items', ['id' => $response->json('data.id')]);
@@ -186,4 +187,77 @@ test('DBML maximum costs and quantities are accepted', function () {
     $this->actingAs($this->adminA, 'sanctum')->postJson('/api/v1/admin/inventory-items', array_replace($this->payload, [
         'unit_cost' => '999999.9999', 'current_stock' => '999999999.999',
     ]))->assertCreated()->assertJsonPath('data.unit_cost', '999999.9999')->assertJsonPath('data.current_stock', '999999999.999');
+});
+
+test('stock summary includes all tenant ingredients and threshold equality', function () {
+    $this->actingAs($this->adminA, 'sanctum');
+    $this->itemA->update(['current_stock' => '0.300', 'unit_cost' => '10', 'low_stock_threshold' => '0.300']);
+    $this->getJson('/api/v1/admin/inventory/summary')->assertOk()->assertJsonPath('data.ingredient_count', 1)->assertJsonPath('data.value', '3.00')->assertJsonPath('data.low_stock_count', 1);
+    $this->getJson('/api/v1/admin/inventory-items')->assertOk()->assertJsonPath('data.0.low_stock', true);
+    $this->putJson('/api/v1/admin/inventory-items/'.$this->itemA->id, ['low_stock_threshold' => '0.299'])->assertOk();
+    $this->getJson('/api/v1/admin/inventory/summary')->assertOk()->assertJsonPath('data.low_stock_count', 0);
+});
+test('ingredient search is tenant scoped across pages', function () {
+    $this->actingAs($this->adminA, 'sanctum');
+    InventoryItem::factory()->count(21)->create(['name' => 'Other']);
+    $target = InventoryItem::factory()->create(['name' => 'Needle']);
+    $this->getJson('/api/v1/admin/inventory-items?search=Needle')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $target->id);
+    $this->getJson('/api/v1/admin/inventory-items?search='.$this->itemB->name)->assertOk()->assertJsonCount(0, 'data');
+});
+test('atomic adjustments keep exact balances actor history and tenant isolation', function () {
+    $this->actingAs($this->adminA, 'sanctum');
+    $url = '/api/v1/admin/inventory-items/'.$this->itemA->id.'/adjustments';
+    $this->postJson($url, ['direction' => 'in', 'quantity' => '0.125', 'reason' => 'Delivery'])->assertOk()->assertJsonPath('data.current_stock', '0.425');
+    $this->postJson($url, ['direction' => 'out', 'quantity' => '0.025', 'reason' => 'Count correction'])->assertOk()->assertJsonPath('data.current_stock', '0.400');
+    $this->postJson($url, ['direction' => 'out', 'quantity' => '0.401', 'reason' => 'Invalid'])->assertUnprocessable();
+    $this->getJson('/api/v1/admin/inventory/movements?inventory_item_id='.$this->itemA->id)->assertOk()->assertJsonPath('meta.total', 2)->assertJsonPath('data.0.employee_name', $this->adminA->name)->assertJsonPath('data.0.quantity', '-0.025');
+    $this->actingAs($this->adminB, 'sanctum')->getJson('/api/v1/admin/inventory/movements?inventory_item_id='.$this->itemA->id)->assertOk()->assertJsonCount(0, 'data');
+    $this->postJson($url, ['direction' => 'in', 'quantity' => '1', 'reason' => 'Foreign'])->assertNotFound();
+});
+test('adjustment bounds and server owned actor fields are validated', function (string $field, mixed $value) {
+    $this->actingAs($this->adminA, 'sanctum')->postJson('/api/v1/admin/inventory-items/'.$this->itemA->id.'/adjustments', array_replace(['direction' => 'in', 'quantity' => '1', 'reason' => 'Delivery'], [$field => $value]))->assertUnprocessable()->assertJsonValidationErrors($field);
+})->with([['quantity', '0'], ['quantity', '-1'], ['quantity', '0.0001'], ['quantity', '1000000000'], ['direction', 'replace'], ['reason', ' '], ['reason', str_repeat('x', 256)], ['registered_by_employee_id', 1]]);
+test('manual adjustments cannot overflow and immutable history survives ingredient deletion', function () {
+    $this->actingAs($this->adminA, 'sanctum');
+    $this->itemA->update(['current_stock' => '999999999.999']);
+    $url = '/api/v1/admin/inventory-items/'.$this->itemA->id;
+    $this->postJson($url.'/adjustments', ['direction' => 'in', 'quantity' => '0.001', 'reason' => 'Overflow'])->assertUnprocessable();
+    $this->postJson($url.'/adjustments', ['direction' => 'out', 'quantity' => '0.001', 'reason' => 'Count'])->assertOk();
+    $this->deleteJson($url)->assertNoContent();
+    $this->getJson('/api/v1/admin/inventory/movements')->assertOk()->assertJsonPath('meta.total', 1);
+});
+test('merma names and employee filters come from the authenticated restaurant', function () {
+    $this->actingAs($this->adminA, 'sanctum')->postJson('/api/v1/admin/inventory-losses', $this->loss)->assertCreated()->assertJsonPath('data.registered_by_name', $this->adminA->name);
+    $this->getJson('/api/v1/admin/inventory-losses?employee_id='.$this->adminA->id)->assertOk()->assertJsonCount(1, 'data');
+    $this->getJson('/api/v1/admin/inventory-losses?employee_id='.$this->adminB->id)->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/v1/admin/inventory/movements')->assertOk()->assertJsonPath('data.0.type', 'loss')->assertJsonPath('data.0.quantity', '-0.100');
+});
+test('absolute stock replacements are audited and threshold bounds validated', function () {
+    $this->actingAs($this->adminA, 'sanctum');
+    $url = '/api/v1/admin/inventory-items/'.$this->itemA->id;
+    $this->putJson($url, ['current_stock' => '0.200'])->assertOk();
+    $this->getJson('/api/v1/admin/inventory/movements')->assertOk()->assertJsonPath('data.0.quantity', '-0.100');
+    foreach (['-0.001', '0.0001', '1000000000', null] as $value) {
+        $this->putJson($url, ['low_stock_threshold' => $value])->assertUnprocessable();
+    }
+    $this->getJson('/api/v1/admin/inventory/movements?from=2026-12-04&to=2026-12-01')->assertUnprocessable();
+});
+
+test('inventory movement pages and date employee filters preserve tenant boundaries', function () {
+    $this->actingAs($this->adminA, 'sanctum');
+    $url = '/api/v1/admin/inventory-items/'.$this->itemA->id.'/adjustments';
+    for ($i = 0; $i < 22; $i++) {
+        $this->postJson($url, ['direction' => 'in', 'quantity' => '0.001', 'reason' => 'Delivery'])->assertOk();
+    }
+    $this->getJson('/api/v1/admin/inventory/movements?employee_id='.$this->adminA->id)->assertOk()->assertJsonCount(20, 'data')->assertJsonPath('meta.total', 22);
+    $this->getJson('/api/v1/admin/inventory/movements?page=2')->assertOk()->assertJsonCount(2, 'data');
+    $this->getJson('/api/v1/admin/inventory/movements?employee_id='.$this->adminB->id)->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/v1/admin/inventory/movements?from=2000-01-01&to=2000-01-02')->assertOk()->assertJsonCount(0, 'data');
+});
+test('inventory summary movements and adjustments are restricted to administrators', function () {
+    $waiter = inventoryEmployee($this->restaurantA, 'waiter');
+    $this->actingAs($waiter, 'sanctum');
+    $this->getJson('/api/v1/admin/inventory/summary')->assertForbidden();
+    $this->getJson('/api/v1/admin/inventory/movements')->assertForbidden();
+    $this->postJson('/api/v1/admin/inventory-items/'.$this->itemA->id.'/adjustments',['direction' => 'in', 'quantity' => '1', 'reason' => 'Delivery'])->assertForbidden();
 });

@@ -4280,7 +4280,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Ingrediente {{run_id}}\",\n  \"unit\": \"g\",\n  \"unit_cost\": \"0.0500\",\n  \"current_stock\": \"10000.000\"\n}",
+                  "raw": "{\n  \"name\": \"Ingrediente {{run_id}}\",\n  \"unit\": \"g\",\n  \"unit_cost\": \"0.0500\",\n  \"current_stock\": \"10000.000\",\n  \"low_stock_threshold\": \"100.000\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -4423,6 +4423,188 @@
                 }
               },
               "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP esperado 200', () => pm.expect([200]).to.include(pm.response.code));",
+                      "let j; try { j = pm.response.json(); } catch(e) { pm.test('Respuesta JSON', () => { throw e; }); }",
+                      "if (j && pm.response.code >= 200 && pm.response.code < 300) {",
+                      "",
+                      "}",
+                      ""
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Resumen global de inventario",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/v1/admin/inventory/summary",
+                "description": "Resumen global de inventario",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP esperado 200', () => pm.expect([200]).to.include(pm.response.code));",
+                      "let j; try { j = pm.response.json(); } catch(e) { pm.test('Respuesta JSON', () => { throw e; }); }",
+                      "if (j && pm.response.code >= 200 && pm.response.code < 300) {",
+                      "",
+                      "}",
+                      ""
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Buscar ingrediente en todas las páginas",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/v1/admin/inventory-items?search=Ingrediente&page=1",
+                "description": "Buscar ingrediente en todas las páginas",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP esperado 200', () => pm.expect([200]).to.include(pm.response.code));",
+                      "let j; try { j = pm.response.json(); } catch(e) { pm.test('Respuesta JSON', () => { throw e; }); }",
+                      "if (j && pm.response.code >= 200 && pm.response.code < 300) {",
+                      "",
+                      "}",
+                      ""
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Historial de inventario por ingrediente",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/v1/admin/inventory/movements?inventory_item_id={{inventory_item_id}}&page=1",
+                "description": "Historial de inventario por ingrediente",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP esperado 200', () => pm.expect([200]).to.include(pm.response.code));",
+                      "let j; try { j = pm.response.json(); } catch(e) { pm.test('Respuesta JSON', () => { throw e; }); }",
+                      "if (j && pm.response.code >= 200 && pm.response.code < 300) {",
+                      "",
+                      "}",
+                      ""
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ajustar existencia (entrada o salida)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/v1/admin/inventory-items/{{inventory_item_id}}/adjustments",
+                "description": "Ajustar existencia (entrada o salida). Activa run_inventory_adjustment para ejecutar; registra un movimiento real y modifica existencias.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"direction\": \"in\",\n  \"quantity\": \"1.000\",\n  \"reason\": \"Entrada de prueba\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.environment.get('run_inventory_adjustment') !== 'true') pm.execution.skipRequest();"
+                    ]
+                  }
+                },
                 {
                   "listen": "test",
                   "script": {
