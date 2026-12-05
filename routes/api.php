@@ -80,6 +80,7 @@ Route::prefix('v1')->group(function () {
     });
     Route::middleware(['auth:sanctum', 'account.active', 'role:admin,waiter,chef'])->group(function () {
         Route::get('work-shifts', [WorkShiftController::class, 'index']);
+        Route::get('work-shifts/summary', [WorkShiftController::class, 'summary']);
         Route::get('work-shifts/{work_shift}', [WorkShiftController::class, 'show']);
         Route::post('work-shifts', [WorkShiftController::class, 'store']);
         Route::post('work-shifts/{work_shift}/clock-out', [WorkShiftController::class, 'clockOut']);

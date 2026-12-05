@@ -12,6 +12,7 @@ class WorkShiftResource extends JsonResource
         return [
             'id' => $this->id,
             'employee_id' => $this->employee_id,
+            'employee_name' => $this->employee?->user?->name,
             'clock_in' => $this->clock_in,
             'clock_out' => $this->clock_out,
         ];

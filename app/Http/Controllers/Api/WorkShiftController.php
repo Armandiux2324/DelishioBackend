@@ -7,6 +7,10 @@ use App\Http\Requests\Cash\WorkShiftRequest;
 use App\Http\Resources\WorkShiftResource;
 use App\Models\Employee;
 use App\Models\WorkShift;
+use App\Services\Reports\LaborReports;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -16,12 +20,51 @@ class WorkShiftController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = WorkShift::orderByDesc('clock_in')->orderByDesc('id');
+        $query = WorkShift::with('employee.user:id,name')->orderByDesc('clock_in')->orderByDesc('id');
         if ($request->user()->employee->role !== 'admin') {
             $query->where('employee_id', $request->user()->id);
         }
 
         return WorkShiftResource::collection($query->paginate(20));
+    }
+
+    public function summary(Request $request, LaborReports $reports): JsonResponse
+    {
+        $user = $request->user();
+        $restaurant = $user->employee->restaurant;
+        $now = CarbonImmutable::now($restaurant->timezone);
+        $today = $now->startOfDay();
+        $week = $now->startOfWeek(CarbonInterface::MONDAY);
+        $ownShifts = WorkShift::where('employee_id', $user->id);
+        $active = (clone $ownShifts)->whereNull('clock_out')->orderByDesc('clock_in')->orderByDesc('id')->first();
+        $previous = (clone $ownShifts)->whereNotNull('clock_out')->orderByDesc('clock_out')->orderByDesc('id')->first();
+        $todaySeconds = (clone $ownShifts)->where('clock_in', '<', $now->utc())
+            ->where(fn (Builder $query) => $query->whereNull('clock_out')->orWhere('clock_out', '>', $today->utc()))
+            ->get()->sum(fn (WorkShift $shift) => max(0,
+                min($shift->clock_out?->timestamp ?? $now->timestamp, $now->timestamp)
+                - max($shift->clock_in->timestamp, $today->timestamp)));
+        $payroll = $reports->payroll($week, $now, $user->employee->role === 'admin' ? [] : ['employee_id' => $user->id]);
+
+        return response()->json(['data' => [
+            'timezone' => $restaurant->timezone,
+            'as_of' => $now->toISOString(),
+            'personal' => [
+                'active' => $active ? new WorkShiftResource($active) : null,
+                'previous' => $previous ? new WorkShiftResource($previous) : null,
+                'today_seconds' => $todaySeconds,
+            ],
+            'attendance' => [
+                'from' => $week->toISOString(),
+                'until' => $now->toISOString(),
+                'overtime_weekly_hours' => $payroll['overtime_weekly_hours'],
+                'employees' => $payroll['employees']->map(fn (array $employee) => [
+                    'employee_id' => $employee['employee_id'],
+                    'employee_name' => $employee['employee_name'],
+                    'regular_hours' => $employee['regular_hours'],
+                    'overtime_hours' => $employee['overtime_hours'],
+                ]),
+            ],
+        ]]);
     }
 
     public function show(Request $request, WorkShift $workShift): WorkShiftResource

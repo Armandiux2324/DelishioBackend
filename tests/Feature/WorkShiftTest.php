@@ -5,6 +5,7 @@ use App\Models\Restaurant;
 use App\Models\User;
 use App\Models\WorkShift;
 use App\Support\RestaurantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
@@ -106,6 +107,7 @@ test('non employees cannot access shift operations', function (string $type) {
     }
     $status = $type === 'guest' ? 401 : 403;
     $this->getJson('/api/v1/work-shifts')->assertStatus($status);
+    $this->getJson('/api/v1/work-shifts/summary')->assertStatus($status);
     $this->getJson('/api/v1/work-shifts/'.$id)->assertStatus($status);
     $this->postJson('/api/v1/work-shifts')->assertStatus($status);
     $this->postJson('/api/v1/work-shifts/'.$id.'/clock-out')->assertStatus($status);
@@ -122,4 +124,73 @@ test('shift endpoints provide no generic update or delete operations', function 
     $id = $this->postJson('/api/v1/work-shifts')->assertCreated()->json('data.id');
     $this->patchJson('/api/v1/work-shifts/'.$id, ['clock_out' => now()->toISOString()])->assertMethodNotAllowed();
     $this->deleteJson('/api/v1/work-shifts/'.$id)->assertMethodNotAllowed();
+});
+
+test('shift resources return employee names without exposing employee credentials', function () {
+    $this->actingAs($this->waiter, 'sanctum');
+    $id = $this->postJson('/api/v1/work-shifts')->assertCreated()
+        ->assertJsonPath('data.employee_name', $this->waiter->name)->json('data.id');
+    $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/work-shifts')
+        ->assertOk()->assertJsonPath('data.0.employee_name', $this->waiter->name)
+        ->assertJsonMissingPath('data.0.pin')->assertJsonMissingPath('data.0.email');
+    $this->getJson('/api/v1/work-shifts/'.$id)->assertOk()
+        ->assertJsonPath('data.employee_name', $this->waiter->name);
+});
+
+test('attendance reuses weekly overtime in the restaurant timezone and scopes staff and restaurants', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-10 18:00:00', 'UTC'));
+    $this->restaurantA->update(['timezone' => 'America/Mexico_City', 'overtime_weekly_hours' => '2.00']);
+    $this->actingAs($this->waiter, 'sanctum');
+    WorkShift::factory()->create(['employee_id' => $this->waiter->id,
+        'clock_in' => '2026-11-09 05:00:00', 'clock_out' => '2026-11-09 07:00:00']);
+    $previous = WorkShift::factory()->create(['employee_id' => $this->waiter->id,
+        'clock_in' => '2026-11-10 14:00:00', 'clock_out' => '2026-11-10 16:00:00']);
+    $active = WorkShift::factory()->create(['employee_id' => $this->waiter->id,
+        'clock_in' => '2026-11-10 17:00:00', 'clock_out' => null]);
+    WorkShift::factory()->create(['employee_id' => $this->admin->id,
+        'clock_in' => '2026-11-10 14:00:00', 'clock_out' => '2026-11-10 15:00:00']);
+    app(RestaurantContext::class)->run($this->restaurantB, fn () => WorkShift::factory()->create([
+        'employee_id' => $this->other->id, 'clock_in' => '2026-11-10 14:00:00', 'clock_out' => '2026-11-10 15:00:00',
+    ]));
+
+    $this->getJson('/api/v1/work-shifts/summary?employee_id='.$this->other->id.'&restaurant_id='.$this->restaurantB->id)
+        ->assertOk()->assertJsonPath('data.timezone', 'America/Mexico_City')
+        ->assertJsonPath('data.personal.active.id', $active->id)->assertJsonPath('data.personal.previous.id', $previous->id)
+        ->assertJsonPath('data.personal.today_seconds', 10800)
+        ->assertJsonPath('data.attendance.from', '2026-11-09T06:00:00.000000Z')
+        ->assertJsonPath('data.attendance.overtime_weekly_hours', '2.00')
+        ->assertJsonCount(1, 'data.attendance.employees')
+        ->assertJsonPath('data.attendance.employees.0.employee_id', $this->waiter->id)
+        ->assertJsonPath('data.attendance.employees.0.regular_hours', '2.0000')
+        ->assertJsonPath('data.attendance.employees.0.overtime_hours', '1.0000')
+        ->assertJsonMissingPath('data.attendance.employees.0.hourly_rate')
+        ->assertJsonMissingPath('data.attendance.employees.0.estimated_pay');
+
+    $response = $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/work-shifts/summary')
+        ->assertOk()->assertJsonPath('data.personal.active', null)->assertJsonCount(2, 'data.attendance.employees');
+    expect(array_column($response->json('data.attendance.employees'), 'employee_id'))
+        ->toContain($this->admin->id, $this->waiter->id)->not->toContain($this->other->id);
+    $this->actingAs($this->chef, 'sanctum')->getJson('/api/v1/work-shifts/summary')
+        ->assertOk()->assertJsonCount(0, 'data.attendance.employees')->assertJsonPath('data.personal.today_seconds', 0);
+});
+
+test('personal summary is independent of pagination and clips overnight work to local midnight', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-10 07:30:00', 'UTC'));
+    $this->restaurantA->update(['timezone' => 'America/Mexico_City']);
+    $this->actingAs($this->admin, 'sanctum');
+    $active = WorkShift::factory()->create(['employee_id' => $this->admin->id,
+        'clock_in' => '2026-11-10 04:00:00', 'clock_out' => null]);
+    WorkShift::factory()->count(21)->create(['employee_id' => $this->waiter->id,
+        'clock_in' => '2026-11-10 05:00:00', 'clock_out' => '2026-11-10 06:00:00']);
+    $response = $this->getJson('/api/v1/work-shifts')->assertOk()->assertJsonCount(20, 'data');
+    expect(array_column($response->json('data'), 'id'))->not->toContain($active->id);
+    $this->getJson('/api/v1/work-shifts/summary')->assertOk()
+        ->assertJsonPath('data.personal.active.id', $active->id)
+        ->assertJsonPath('data.personal.previous', null)->assertJsonPath('data.personal.today_seconds', 5400);
+});
+
+test('attendance responds with an empty state without a fabricated personal shift', function () {
+    $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/work-shifts/summary')->assertOk()
+        ->assertJsonPath('data.personal.active', null)->assertJsonPath('data.personal.previous', null)
+        ->assertJsonPath('data.personal.today_seconds', 0)->assertJsonCount(0, 'data.attendance.employees');
 });

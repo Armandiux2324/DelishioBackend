@@ -5820,6 +5820,42 @@
           "name": "Waiter",
           "item": [
             {
+              "name": "Turno personal y resumen semanal",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/v1/work-shifts/summary",
+                "description": "Turno personal y horas de hoy en la zona del restaurante. Asistencia semanal con las reglas de nómina; solo turnos cerrados. Admin consulta su restaurante, Mesero y Chef solo sus propios datos.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{waiter_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Resumen de turnos', () => { const data = pm.response.json().data; pm.expect(data.timezone).to.be.a('string'); pm.expect(data.personal.today_seconds).to.be.a('number'); pm.expect(data.attendance.employees).to.be.an('array'); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
               "name": "Clock-in waiter",
               "request": {
                 "method": "POST",
@@ -5988,6 +6024,42 @@
         {
           "name": "Chef",
           "item": [
+            {
+              "name": "Turno personal y resumen semanal",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/v1/work-shifts/summary",
+                "description": "Turno personal y horas de hoy en la zona del restaurante. Asistencia semanal con las reglas de nómina; solo turnos cerrados. Admin consulta su restaurante, Mesero y Chef solo sus propios datos.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{chef_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Resumen de turnos', () => { const data = pm.response.json().data; pm.expect(data.timezone).to.be.a('string'); pm.expect(data.personal.today_seconds).to.be.a('number'); pm.expect(data.attendance.employees).to.be.an('array'); });"
+                    ]
+                  }
+                }
+              ]
+            },
             {
               "name": "Clock-in chef",
               "request": {
@@ -6224,6 +6296,42 @@
         {
           "name": "Admin",
           "item": [
+            {
+              "name": "Turno personal y resumen semanal",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{base_url}}/api/v1/work-shifts/summary",
+                "description": "Turno personal y horas de hoy en la zona del restaurante. Asistencia semanal con las reglas de nómina; solo turnos cerrados. Admin consulta su restaurante, Mesero y Chef solo sus propios datos.",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{admin_token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                      "pm.test('Resumen de turnos', () => { const data = pm.response.json().data; pm.expect(data.timezone).to.be.a('string'); pm.expect(data.personal.today_seconds).to.be.a('number'); pm.expect(data.attendance.employees).to.be.an('array'); });"
+                    ]
+                  }
+                }
+              ]
+            },
             {
               "name": "Listar turnos",
               "request": {
