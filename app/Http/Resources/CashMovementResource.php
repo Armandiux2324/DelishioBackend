@@ -19,6 +19,7 @@ class CashMovementResource extends JsonResource
             'payroll_period_start' => $this->payroll_period_start,
             'payroll_period_end' => $this->payroll_period_end,
             'registered_by_employee_id' => $this->registered_by_employee_id,
+            'registered_by_employee_name' => $this->registeredBy?->user?->name,
             'created_at' => $this->created_at,
         ];
     }

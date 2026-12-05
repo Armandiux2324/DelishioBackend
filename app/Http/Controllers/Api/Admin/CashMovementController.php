@@ -16,7 +16,7 @@ class CashMovementController extends Controller
 {
     public function index(): AnonymousResourceCollection
     {
-        return CashMovementResource::collection(CashMovement::orderByDesc('created_at')->orderByDesc('id')->paginate(20));
+        return CashMovementResource::collection(CashMovement::with('registeredBy.user:id,name')->orderByDesc('created_at')->orderByDesc('id')->paginate(20));
     }
 
     public function show(CashMovement $cashMovement): CashMovementResource

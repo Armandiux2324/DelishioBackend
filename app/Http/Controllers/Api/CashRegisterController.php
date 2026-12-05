@@ -20,7 +20,7 @@ class CashRegisterController extends Controller
 {
     public function index(): AnonymousResourceCollection
     {
-        return CashRegisterResource::collection(CashRegister::orderByDesc('opened_at')->orderByDesc('id')->paginate(20));
+        return CashRegisterResource::collection(CashRegister::with(['openedBy.user:id,name', 'closedBy.user:id,name'])->orderByDesc('opened_at')->orderByDesc('id')->paginate(20));
     }
 
     public function show(CashRegister $cashRegister): CashRegisterResource
@@ -44,9 +44,7 @@ class CashRegisterController extends Controller
         return DB::transaction(function () use ($request, $cashRegister) {
             $register = CashRegister::whereKey($cashRegister->id)->lockForUpdate()->firstOrFail();
             abort_if($register->closed_at !== null, 409, __('La caja ya está cerrada.'));
-            abort_if(Order::where('cash_register_id', $register->id)->whereIn('status', ['open', 'sent'])
-                ->where(fn ($orders) => $orders->where('source', '!=', 'customer_app')->orWhereDoesntHave('advancePayment')
-                    ->orWhereHas('advancePayment', fn ($payment) => $payment->where('status', 'captured')))->exists(),
+            abort_if(Order::where('cash_register_id', $register->id)->blockingCashClosure()->exists(),
                 409, __('La caja tiene órdenes pendientes de cerrar o cancelar.'));
             $expected = $register->expectedCash();
             if ($expected->isNegative() || $expected->isGreaterThan('99999999.99')) {

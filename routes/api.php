@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Admin\CashMenuInventoryReportsController;
 use App\Http\Controllers\Api\Admin\CashMovementController;
+use App\Http\Controllers\Api\Admin\CashWorkspaceController;
 use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\CustomerController;
 use App\Http\Controllers\Api\Admin\DashboardController;
@@ -92,6 +93,8 @@ Route::prefix('v1')->group(function () {
     Route::post('cash-registers/{cash_register}/close', [CashRegisterController::class, 'close'])
         ->middleware(['auth:sanctum', 'account.active', 'role:admin,waiter']);
     Route::middleware(['auth:sanctum', 'account.active', 'role:admin'])->prefix('admin')->group(function () {
+        Route::get('cash-workspace', [CashWorkspaceController::class, 'summary']);
+        Route::get('cash-prebills', [CashWorkspaceController::class, 'prebills']);
         Route::get('stripe-connect', [StripeConnectionController::class, 'show']);
         Route::post('stripe-connect/onboarding', [StripeConnectionController::class, 'start'])->middleware('throttle:6,1,stripe-onboarding');
         Route::put('profile/pin', [ProfileController::class, 'updatePin'])->middleware('throttle:5,1');

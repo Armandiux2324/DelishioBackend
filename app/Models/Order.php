@@ -69,6 +69,13 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function scopeBlockingCashClosure(Builder $query): Builder
+    {
+        return $query->whereIn('status', ['open', 'sent'])
+            ->where(fn (Builder $orders) => $orders->where('source', '!=', 'customer_app')->orWhereDoesntHave('advancePayment')
+                ->orWhereHas('advancePayment', fn (Builder $payment) => $payment->where('status', 'captured')));
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
