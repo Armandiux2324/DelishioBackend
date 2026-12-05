@@ -20,12 +20,16 @@ class WorkShiftController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        $filters = $request->validate(['search' => ['nullable', 'string', 'max:255']]);
+        $search = trim($filters['search'] ?? '');
         $query = WorkShift::with('employee.user:id,name')->orderByDesc('clock_in')->orderByDesc('id');
         if ($request->user()->employee->role !== 'admin') {
             $query->where('employee_id', $request->user()->id);
+        } elseif ($search !== '') {
+            $query->whereHas('employee.user', fn (Builder $user) => $user->where('name', 'like', '%'.$search.'%'));
         }
 
-        return WorkShiftResource::collection($query->paginate(20));
+        return WorkShiftResource::collection($query->paginate(20)->withQueryString());
     }
 
     public function summary(Request $request, LaborReports $reports): JsonResponse

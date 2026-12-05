@@ -6343,7 +6343,7 @@
                   }
                 ],
                 "url": "{{base_url}}/api/v1/work-shifts?page=1",
-                "description": "Listar turnos",
+                "description": "Historial paginado de turnos del restaurante. Parámetro opcional search: nombre o fragmento del nombre del empleado (máximo 255 caracteres). Ejemplo: /work-shifts?page=1&search=Ana. La búsqueda no filtra el turno personal ni el resumen semanal.",
                 "auth": {
                   "type": "bearer",
                   "bearer": [

@@ -194,3 +194,37 @@ test('attendance responds with an empty state without a fabricated personal shif
         ->assertJsonPath('data.personal.active', null)->assertJsonPath('data.personal.previous', null)
         ->assertJsonPath('data.personal.today_seconds', 0)->assertJsonCount(0, 'data.attendance.employees');
 });
+
+test('admins search employee names across paginated history within their restaurant', function () {
+    $this->waiter->update(['name' => 'Ana Torres']);
+    $this->other->update(['name' => 'Ana Torres']);
+    $this->actingAs($this->admin, 'sanctum');
+    WorkShift::factory()->count(21)->create(['employee_id' => $this->waiter->id]);
+    WorkShift::factory()->create(['employee_id' => $this->chef->id]);
+    app(RestaurantContext::class)->run($this->restaurantB, fn () => WorkShift::factory()->create(['employee_id' => $this->other->id]));
+
+    $first = $this->getJson('/api/v1/work-shifts?search=%20Torres%20')->assertOk()
+        ->assertJsonCount(20, 'data')->assertJsonPath('meta.total', 21)->assertJsonPath('meta.last_page', 2);
+    expect(array_unique(array_column($first->json('data'), 'employee_id')))->toBe([$this->waiter->id]);
+    expect($first->json('links.next'))->toContain('search=');
+    $this->getJson('/api/v1/work-shifts?search=Torres&page=2')->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('meta.total', 21)
+        ->assertJsonPath('data.0.employee_name', 'Ana Torres');
+    $this->getJson('/api/v1/work-shifts?search=Unknown')->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/v1/work-shifts?search=%20%20')->assertOk()->assertJsonPath('meta.total', 22);
+});
+
+test('search parameters never let staff view other employees or restaurants', function (string $role) {
+    $this->actingAs($this->$role, 'sanctum');
+    $own = WorkShift::factory()->create(['employee_id' => $this->$role->id]);
+    WorkShift::factory()->create(['employee_id' => $this->admin->id]);
+    $this->getJson('/api/v1/work-shifts?'.http_build_query([
+        'search' => $this->admin->name, 'employee_id' => $this->admin->id, 'restaurant_id' => $this->restaurantB->id,
+    ]))->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $own->id);
+})->with(['waiter', 'chef']);
+
+test('shift search validates its type and maximum length', function () {
+    $this->actingAs($this->admin, 'sanctum');
+    $this->getJson('/api/v1/work-shifts?search[]=Ana')->assertUnprocessable()->assertJsonValidationErrors('search');
+    $this->getJson('/api/v1/work-shifts?search='.str_repeat('a', 256))->assertUnprocessable()->assertJsonValidationErrors('search');
+});
