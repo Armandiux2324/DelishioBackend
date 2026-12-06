@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\RestaurantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
@@ -20,10 +21,11 @@ beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 11, 9)->startOfDay());
     $creator = User::factory()->create(['user_type' => 'super_admin']);
     $this->restaurants = collect(['A', 'B'])->map(fn (string $name) => Restaurant::create([
-        'name' => $name, 'created_by_user_id' => $creator->id,
+        'name' => $name, 'created_by_user_id' => $creator->id, 'currency' => 'USD',
     ]));
     $this->admins = $this->restaurants->map(fn (Restaurant $restaurant) => app(RestaurantContext::class)
         ->run($restaurant, fn () => Employee::factory()->create(['role' => 'admin']))->user);
+    $this->admins->each(fn (User $user) => $user->forceFill(['locale' => 'es'])->save());
     $this->actingAs($this->admins[0], 'sanctum');
 });
 
@@ -157,11 +159,14 @@ test('product JSON and XLSX reconcile returns by refund date and retain tenant a
     $path = $response->baseResponse->getFile()->getPathname();
     try {
         $workbook = IOFactory::createReader('Xlsx')->load($path);
-        [$headers, $row] = $workbook->getSheetByName('products')->toArray(null, false, false);
-        $product = array_combine($headers, $row);
-        $summary = array_column(array_slice($workbook->getSheetByName('Resumen')->toArray(null, false, false), 1), 1, 0);
-        expect($product['returns_amount'])->toBe(17.5)->and($product['returns_tax_amount'])->toBe(1.5)
-            ->and($summary['totals.total_sales'])->toBe(-19.0);
+        $sheet = $workbook->getSheet(1);
+        [$start] = Coordinate::rangeBoundaries($sheet->getAutoFilter()->getRange());
+        $rows = $sheet->toArray(null, false, false);
+        $product = array_combine($rows[$start[1] - 1], $rows[$start[1]]);
+        $summary = array_column($workbook->getSheetByName('Resumen')->toArray(null, false, false), 1, 0);
+        $currency = $this->restaurants[0]->currency;
+        expect($product['Devoluciones sin impuesto ('.$currency.')'])->toBe(17.5)->and($product['Impuesto devuelto ('.$currency.')'])->toBe(1.5)
+            ->and($summary['Total con impuesto'])->toBe(-19.0);
     } finally {
         unlink($path);
     }

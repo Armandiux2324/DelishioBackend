@@ -41,6 +41,11 @@ class OrderItemReturn extends Model
         return new RestaurantBuilder($query);
     }
 
+    public function recordedBy(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'recorded_by_employee_id', 'user_id');
+    }
+
     public function item(): BelongsTo
     {
         return $this->belongsTo(OrderItem::class, 'order_item_id');

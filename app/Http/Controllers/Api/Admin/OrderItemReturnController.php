@@ -5,18 +5,52 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Order\StoreOrderItemReturnRequest;
 use App\Http\Resources\OrderItemResource;
+use App\Http\Resources\OrderItemReturnResource;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemReturn;
 use App\Services\OrderTotals;
 use Brick\Math\BigDecimal;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class OrderItemReturnController extends Controller
 {
+    public function history(Request $request): AnonymousResourceCollection
+    {
+        $filters = $request->validate([
+            'search' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'restaurant_id' => ['missing'],
+        ]);
+        $search = trim($filters['search'] ?? '');
+        $id = preg_match('/^#?([1-9]\d*)$/', $search, $matches) ? $matches[1] : null;
+        $returns = OrderItemReturn::with([
+            'item:id,order_id,menu_item_id,modifiers', 'item.order:id,source', 'item.menuItem:id,name',
+            'recordedBy.user' => fn (BelongsTo $users) => $users->withTrashed()->select('id', 'name'),
+        ])->when($search !== '', fn (Builder $returns) => $returns->where(function (Builder $query) use ($search, $id) {
+            $pattern = '%'.$search.'%';
+            $query->where('reason', 'like', $pattern)
+                ->orWhereHas('item.menuItem', fn (Builder $items) => $items->where('name', 'like', $pattern))
+                ->orWhereHas('recordedBy.user', fn (Builder $users) => $users->withTrashed()->where('name', 'like', $pattern));
+            if ($id !== null) {
+                $query->orWhere('order_item_returns.id', $id)
+                    ->orWhereHas('item', fn (Builder $items) => $items->where('order_id', $id));
+            }
+        }))->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString();
+        $restaurant = $request->user()->getRelation('employee')->getRelation('restaurant');
+
+        return OrderItemReturnResource::collection($returns)->additional([
+            'currency' => $restaurant->currency,
+            'timezone' => $restaurant->timezone ?: config('app.timezone'),
+        ]);
+    }
+
     public function index(Order $order): AnonymousResourceCollection
     {
         $this->ensureCompletedSale($order);

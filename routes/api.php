@@ -103,6 +103,7 @@ Route::prefix('v1')->group(function () {
         Route::get('reports/orders', OrdersReportController::class)->name('admin.reports.orders');
         Route::get('reports/tax-associations', TaxAssociationsReportController::class)->name('admin.reports.tax-associations');
         Route::get('reports/products', ProductsReportController::class)->name('admin.reports.products');
+        Route::get('order-item-returns', [OrderItemReturnController::class, 'history'])->name('admin.order-item-returns.index');
         Route::get('orders/{order}/items', [OrderItemReturnController::class, 'index'])
             ->whereNumber('order')->name('admin.orders.items.index');
         Route::post('orders/{order}/items/{item}/returns', OrderItemReturnController::class)
