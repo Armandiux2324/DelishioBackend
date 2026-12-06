@@ -10,6 +10,7 @@ use App\Models\Restaurant;
 use App\Models\User;
 use App\Services\AdminPinAuthorization;
 use App\Support\RestaurantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -22,9 +23,25 @@ class EmployeeController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        $request->validate(['exclude_self' => ['sometimes', 'boolean']]);
+        $filters = $request->validate([
+            'exclude_self' => ['sometimes', 'boolean'],
+            'search' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+        $search = trim($filters['search'] ?? '');
 
-        return EmployeeResource::collection(Employee::with('user')->whereHas('user')->when($request->boolean('exclude_self'), fn ($query) => $query->where('user_id', '!=', $request->user()->id))->orderBy('user_id')->paginate(20));
+        return EmployeeResource::collection(Employee::with('user')
+            ->whereHas('user', function (Builder $users) use ($search) {
+                if ($search !== '') {
+                    $users->where(function (Builder $query) use ($search) {
+                        $query->where('name', 'like', '%'.$search.'%')
+                            ->orWhere('email', 'like', '%'.$search.'%')
+                            ->orWhere('username', 'like', '%'.$search.'%');
+                    });
+                }
+            })
+            ->when($request->boolean('exclude_self'), fn (Builder $query) => $query->where('user_id', '!=', $request->user()->id))
+            ->orderBy('user_id')->paginate(20)->withQueryString());
     }
 
     public function store(EmployeeRequest $request): JsonResponse

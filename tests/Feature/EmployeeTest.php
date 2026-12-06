@@ -304,3 +304,36 @@ test('administrator PINs are unique within the restaurant at creation assignment
     $this->putJson($employeeUrl, ['pin' => '0421'])->assertOk();
     $this->actingAs($this->adminB, 'sanctum')->putJson($url.'/'.$this->adminB->id, ['pin' => '0421'])->assertOk();
 });
+
+test('employee search covers every page by name email and username while excluding self and other restaurants', function () {
+    $this->actingAs($this->adminA, 'sanctum');
+    Employee::factory()->count(20)->create();
+    $match = Employee::factory()->create(['user_id' => User::factory()->state([
+        'user_type' => 'employee', 'name' => 'Mariana Búsqueda', 'email' => 'equipo@buscar.test', 'username' => 'mariana_busqueda',
+    ])]);
+    $this->adminA->update(['name' => 'Administradora oculta']);
+    $this->actingAs($this->adminB, 'sanctum');
+    $foreign = Employee::factory()->create(['user_id' => User::factory()->state([
+        'user_type' => 'employee', 'name' => 'Mariana Privada', 'email' => 'privado@buscar.test', 'username' => 'mariana_privada',
+    ])]);
+    $this->actingAs($this->adminA, 'sanctum');
+    foreach (['Mariana', '  equipo@buscar.test  ', 'mariana_busqueda'] as $search) {
+        $this->getJson('/api/v1/admin/employees?'.http_build_query(['exclude_self' => 1, 'search' => $search]))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.user_id', $match->user_id)
+            ->assertJsonPath('meta.total', 1)->assertJsonMissingPath('data.0.pin');
+    }
+    foreach (['Administradora oculta', 'privado@buscar.test', 'mariana_privada', 'inexistente'] as $search) {
+        $this->getJson('/api/v1/admin/employees?'.http_build_query(['exclude_self' => 1, 'search' => $search]))
+            ->assertOk()->assertJsonCount(0, 'data');
+    }
+    $this->getJson('/api/v1/admin/employees?exclude_self=1&search=')->assertOk()->assertJsonPath('meta.total', 21);
+    $match->user->delete();
+    $this->getJson('/api/v1/admin/employees?search=mariana_busqueda')->assertOk()->assertJsonCount(0, 'data');
+});
+
+test('employee search validates the search and page parameters', function () {
+    $this->actingAs($this->adminA, 'sanctum');
+    foreach ([['search' => ['invalid']], ['search' => str_repeat('a', 256)], ['page' => 0]] as $query) {
+        $this->getJson('/api/v1/admin/employees?'.http_build_query($query))->assertUnprocessable();
+    }
+});
