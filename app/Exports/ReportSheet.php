@@ -45,10 +45,10 @@ class ReportSheet extends DefaultValueBinder implements FromArray, WithCustomVal
         $lastColumn = Coordinate::stringFromColumnIndex(max(2, count($this->widths)));
         $lastRow = count($this->rows);
         $sheet->getStyle('A1:'.$lastColumn.$lastRow)->applyFromArray([
-            'font' => ['name' => 'Calibri', 'size' => 11, 'color' => ['rgb' => '233347']],
+            'font' => ['name' => 'Calibri', 'size' => 11, 'color' => ['rgb' => '000000']],
             'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
         ]);
-        $sheet->getDefaultRowDimension()->setRowHeight(22);
+        $sheet->getDefaultRowDimension()->setRowHeight($this->headingRow === null ? 14.4 : 22.05);
         foreach ($this->mergedRows as $row) {
             $sheet->mergeCells('A'.$row.':'.$lastColumn.$row);
         }
@@ -57,7 +57,8 @@ class ReportSheet extends DefaultValueBinder implements FromArray, WithCustomVal
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '233347']],
         ]);
         $sheet->getRowDimension(1)->setRowHeight(42);
-        $sheet->getStyle('A2')->getFont()->setBold(true)->setSize(13);
+        $sheet->getStyle('A2')->getFont()->setBold(true)->setSize(13)->getColor()->setRGB('233347');
+        $sheet->getRowDimension(2)->setRowHeight(14.4);
         if ($this->headingRow !== null) {
             for ($row = 3; $row < $this->headingRow; $row++) {
                 if (isset($this->rows[$row - 1][1])) {
@@ -88,12 +89,24 @@ class ReportSheet extends DefaultValueBinder implements FromArray, WithCustomVal
                         $lines = max($lines, $wrapped);
                     }
                 }
-                $sheet->getRowDimension($index + 1)->setRowHeight(min(409, max(22, $lines * 15)));
+                $sheet->getRowDimension($index + 1)->setRowHeight(min(409, max(22.05, $lines * 15)));
             }
         }
         foreach ($this->formats as $address => $format) {
             $sheet->getStyle($address)->getNumberFormat()->setFormatCode($format);
-            $sheet->getStyle($address)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle($address)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        }
+        if ($this->headingRow === null) {
+            $sheet->getStyle('B3:B'.$lastRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        } else {
+            $sheet->getStyle('B3:'.$lastColumn.($this->headingRow - 1))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+        }
+        foreach ($this->rows as $index => $values) {
+            if (count(array_filter($values, fn ($value) => $value !== null && $value !== '')) === 0) {
+                $row = $index + 1;
+                $sheet->mergeCells('A'.$row.':'.$lastColumn.$row);
+                $sheet->getRowDimension($row)->setRowHeight(14.4);
+            }
         }
         foreach ($this->sections as $row) {
             $sheet->mergeCells('A'.$row.':'.$lastColumn.$row);
@@ -113,7 +126,14 @@ class ReportSheet extends DefaultValueBinder implements FromArray, WithCustomVal
             $this->band($sheet, $this->totalRow, $lastColumn);
             $sheet->getStyle('A'.$this->totalRow.':'.$lastColumn.$this->totalRow)->getBorders()->getTop()->setBorderStyle(Border::BORDER_THIN);
         }
-        $sheet->setShowGridlines(false);
+        foreach ([...$this->mergedRows, ...$this->sections] as $row) {
+            $sheet->getStyle('A'.$row.':'.$lastColumn.$row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+        }
+        $sheet->getStyle('A1:'.$lastColumn.$lastRow)->applyFromArray([
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '000000']]],
+        ], false);
+        $sheet->setShowGridlines(true);
+        $sheet->setPrintGridlines(false);
         $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
             ->setPaperSize(PageSetup::PAPERSIZE_A4)->setFitToPage(true)->setFitToWidth(1)->setFitToHeight(0)
             ->setRowsToRepeatAtTopByStartAndEnd($this->headingRow ?? 1, $this->headingRow ?? 2)
@@ -126,7 +146,7 @@ class ReportSheet extends DefaultValueBinder implements FromArray, WithCustomVal
     private function band(Worksheet $sheet, int $row, string $lastColumn): void
     {
         $sheet->getStyle('A'.$row.':'.$lastColumn.$row)->applyFromArray([
-            'font' => ['bold' => true],
+            'font' => ['bold' => true, 'color' => ['rgb' => '233347']],
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E9EEF4']],
         ]);
     }

@@ -91,6 +91,20 @@ test('every administrative report returns a readable workbook', function (string
     $workbook = readReportXlsx($this->getJson(xlsxReportUrl($report, $filters)), $report);
     expect($workbook->getSheetByName('Resumen')->getCell('A1')->getValue())->toBe(ReportExportRegistry::get($report)['title']);
     foreach ($workbook->getAllSheets() as $sheet) {
+        expect($sheet->getShowGridlines())->toBeTrue()
+            ->and($sheet->getStyle('A1')->getFill()->getStartColor()->getRGB())->toBe('233347')
+            ->and($sheet->getStyle('A1')->getFont()->getColor()->getRGB())->toBe('FFFFFF')
+            ->and($sheet->getStyle('A1')->getFont()->getName())->toBe('Calibri');
+        [$first, $last] = Coordinate::rangeBoundaries($sheet->getPageSetup()->getPrintArea());
+        foreach ($sheet->getRowIterator($first[1], $last[1]) as $row) {
+            foreach ($row->getCellIterator(Coordinate::stringFromColumnIndex($first[0]), Coordinate::stringFromColumnIndex($last[0])) as $cell) {
+                $borders = $cell->getStyle()->getBorders();
+                foreach ([$borders->getTop(), $borders->getBottom(), $borders->getLeft(), $borders->getRight()] as $border) {
+                    $this->assertSame('thin', $border->getBorderStyle(), $sheet->getTitle().' '.$cell->getCoordinate());
+                    expect($border->getColor()->getRGB())->toBe('000000');
+                }
+            }
+        }
         expect(mb_strlen($sheet->getTitle()))->toBeLessThanOrEqual(31)
             ->and($sheet->getPageSetup()->getOrientation())->toBe('landscape')
             ->and($sheet->getPageSetup()->getFitToWidth())->toBe(1);
