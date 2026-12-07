@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Customer;
 use App\Models\Employee;
 use App\Models\Restaurant;
 use App\Models\User;
@@ -188,3 +189,25 @@ test('configuration validation follows the administrators preferred language', f
         ->patchJson('/api/v1/admin/restaurant/configuration', ['currency' => 'EUR'])
         ->assertUnprocessable()->assertJsonPath('errors.currency.0', 'El valor seleccionado para moneda no es válido.');
 });
+
+test('delivery links are shared by super admin restaurant settings and the customer catalog', function () {
+    $super = User::findOrFail($this->restaurant->created_by_user_id);
+    $this->actingAs($super, 'sanctum');
+    $links = ['ubereats_url' => 'https://www.ubereats.com/store/casa-nopal/123', 'didi_url' => 'https://c.didi-food.com/store/123', 'rappi_url' => 'https://www.rappi.com.mx/restaurantes/123-casa-nopal', 'doordash_url' => 'https://www.doordash.com/store/casa-nopal-123/'];
+    $created = $this->postJson('/api/v1/auth/super-admin/restaurants', $links + ['name' => 'Delivery restaurant', 'address' => 'Main street', 'phone' => '5551234567', 'admin_name' => 'Delivery admin', 'admin_email' => 'delivery-admin@example.test', 'admin_password' => 'Password123!', 'admin_password_confirmation' => 'Password123!'])->assertCreated();
+    foreach ($links as $field => $value) {
+        $created->assertJsonPath('data.'.$field, $value);
+    }
+    $this->putJson('/api/v1/auth/super-admin/restaurants/'.$this->restaurant->id, $links)->assertOk();
+    $this->actingAs($this->admin, 'sanctum');
+    $this->getJson('/api/v1/admin/restaurant/configuration')->assertOk()->assertJsonPath('data.ubereats_url', $links['ubereats_url']);
+    $this->patchJson('/api/v1/admin/restaurant/configuration', ['ubereats_url' => null])->assertOk()->assertJsonPath('data.ubereats_url', null)->assertJsonPath('data.rappi_url', $links['rappi_url']);
+    $this->actingAs(Customer::factory()->create()->user, 'sanctum');
+    $this->getJson('/api/v1/customer/restaurants/'.$this->restaurant->id)->assertOk()->assertJsonPath('data.ubereats_url', null)->assertJsonPath('data.didi_url', $links['didi_url']);
+});
+
+test('delivery URLs reject non HTTPS foreign domains credentials and lookalike hosts', function (mixed $url) {
+    $this->actingAs($this->admin, 'sanctum');
+    $this->patchJson('/api/v1/admin/restaurant/configuration', ['ubereats_url' => $url])->assertUnprocessable()->assertJsonValidationErrors('ubereats_url');
+    $this->assertDatabaseHas('restaurants', ['id' => $this->restaurant->id, 'ubereats_url' => null]);
+})->with(['http://www.ubereats.com/store/test', 'javascript:alert(1)', 'https://ubereats.com.evil.test/store/1', 'https://evilubereats.com/store/1', 'https://www.rappi.com.mx/restaurantes/123', 'https://user:password@ubereats.com/store/1', 'https://ubereats.com:444/store/1', [['https://ubereats.com']]]);

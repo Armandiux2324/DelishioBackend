@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Restaurant;
 
+use App\Models\Restaurant;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateRestaurantRequest extends FormRequest
@@ -19,6 +20,7 @@ class UpdateRestaurantRequest extends FormRequest
     public function rules(): array
     {
         return [
+            ...Restaurant::deliveryLinkRules(),
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'address' => ['sometimes', 'required', 'string', 'max:255'],
             'phone' => ['sometimes', 'required', 'string', 'max:20'],

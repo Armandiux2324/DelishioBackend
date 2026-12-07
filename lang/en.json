@@ -405,5 +405,6 @@
     "Registró": "Recorded by",
     "Origen de la fecha": "Date basis",
     "Fecha de cancelación": "Cancellation date",
-    "Fecha de creación (registro antiguo)": "Creation date (legacy record)"
+    "Fecha de creación (registro antiguo)": "Creation date (legacy record)",
+    "Usa un enlace HTTPS del restaurante en la plataforma correspondiente.": "Use an HTTPS link to the restaurant on the corresponding platform."
 }

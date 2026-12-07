@@ -11,6 +11,10 @@ class RestaurantResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'ubereats_url' => $this->ubereats_url,
+            'didi_url' => $this->didi_url,
+            'rappi_url' => $this->rappi_url,
+            'doordash_url' => $this->doordash_url,
             'name' => $this->name,
             'description' => $this->description,
             'address' => $this->address,

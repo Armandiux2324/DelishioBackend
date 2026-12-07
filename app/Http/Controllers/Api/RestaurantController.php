@@ -54,6 +54,7 @@ class RestaurantController extends Controller
                 'address' => $request->address,
                 'phone' => $request->phone,
                 'created_by_user_id' => $request->user()->id,
+                ...$request->safe()->only(['ubereats_url', 'didi_url', 'rappi_url', 'doordash_url']),
             ]);
 
             $adminUser = User::create([

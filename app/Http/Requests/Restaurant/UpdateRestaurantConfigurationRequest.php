@@ -25,6 +25,7 @@ class UpdateRestaurantConfigurationRequest extends FormRequest
     public function rules(): array
     {
         return [
+            ...Restaurant::deliveryLinkRules(),
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['sometimes', 'bail', 'nullable', 'string', function (string $attribute, mixed $value, Closure $fail) {
                 if (strlen($value) > 65535) {
