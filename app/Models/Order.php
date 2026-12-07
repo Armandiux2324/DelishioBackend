@@ -64,6 +64,11 @@ class Order extends Model
             });
     }
 
+    public function restaurant(): BelongsTo
+    {
+        return $this->belongsTo(Restaurant::class)->withTrashed();
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);

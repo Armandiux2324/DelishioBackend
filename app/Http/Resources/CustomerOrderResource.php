@@ -17,10 +17,11 @@ class CustomerOrderResource extends JsonResource
         }
 
         return ['id' => $this->id, 'restaurant_id' => $this->restaurant_id, 'source' => $this->source,
+            'restaurant_name' => $this->whenLoaded('restaurant', fn () => $this->restaurant?->name),
             'service_type' => $this->service_type, 'status' => $this->status, 'subtotal' => $this->subtotal,
             'tax_total' => $this->tax_total, 'discount_total' => $this->discount_total, 'total' => $this->total,
             'loyalty_redeemed_amount' => $this->loyalty_redeemed_amount, 'surcharge_total' => $this->surcharge_total, 'created_at' => $this->created_at,
-            'currency' => $this->whenLoaded('advancePayment', fn () => $this->advancePayment?->currency),
+            'currency' => ($this->relationLoaded('advancePayment') ? $this->advancePayment?->currency : null) ?? ($this->relationLoaded('restaurant') ? $this->restaurant?->currency : null),
             'sent_at' => $this->sent_at, 'closed_at' => $this->closed_at,
             'cancel_reason' => $this->when($this->status === 'cancelled', fn () => __($this->cancel_reason ?? 'El pedido fue cancelado.')),
             'preparation_status' => $this->whenLoaded('items', fn () => $preparation),

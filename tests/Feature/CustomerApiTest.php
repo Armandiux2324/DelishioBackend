@@ -705,3 +705,44 @@ test('reconciliation identifies a failed payment and the next run recovers witho
     expect(AdvanceOrderPayment::withoutGlobalScope('restaurant')->whereKey($paymentId)->value('status'))->toBe('captured');
     expect($this->captures)->toBe(1);
 });
+
+test('customer restaurant filters use only the signed in customers affiliations and real benefits', function () {
+    app(RestaurantContext::class)->run($this->a, fn () => LoyaltyBalance::create(['customer_id' => $this->customer->user_id, 'points_balance' => '0']));
+    app(RestaurantContext::class)->run($this->b, fn () => LoyaltyBalance::create(['customer_id' => $this->other->user_id, 'points_balance' => '100']));
+    $this->getJson('/api/v1/customer/restaurants?membership=affiliated')->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.id', $this->a->id)->assertJsonPath('data.0.is_affiliated', true);
+    $this->getJson('/api/v1/customer/restaurants?q=not-found')->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/v1/customer/restaurants?membership=invalid')->assertUnprocessable();
+    $this->a->update(['loyalty_enabled' => true]);
+    $this->b->update(['loyalty_enabled' => false]);
+    $this->getJson('/api/v1/customer/restaurants?benefit=loyalty')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $this->a->id);
+    app(RestaurantContext::class)->run($this->a, fn () => Promotion::factory()->create(['valid_from' => now()->toDateString(), 'valid_to' => now()->toDateString(), 'days_of_week' => null, 'time_start' => null, 'time_end' => null, 'active' => true]));
+    $this->getJson('/api/v1/customer/restaurants?benefit=promotions')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $this->a->id);
+    $this->getJson('/api/v1/customer/restaurants/'.$this->a->id.'/menu?category_id='.$this->menuB->category_id)->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/v1/customer/restaurants/'.$this->a->id.'/menu?q=not-found')->assertOk()->assertJsonCount(0, 'data');
+});
+
+test('customer history includes linked table orders with named restaurant filters but never allows their online payment', function () {
+    $order = app(RestaurantContext::class)->run($this->a, fn () => Order::factory()->create([
+        'customer_id' => $this->customer->user_id, 'source' => 'pos', 'service_type' => 'dine_in', 'status' => 'closed',
+        'waiter_employee_id' => null, 'cash_register_id' => null, 'created_at' => '2026-12-01 12:00:00',
+    ]));
+    $url = '/api/v1/customer/orders?restaurant_id='.$this->a->id.'&from=2026-12-01&to=2026-12-01&status=closed&service_type=dine_in';
+    $this->getJson($url)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $order->id)
+        ->assertJsonPath('data.0.restaurant_name', $this->a->name)->assertJsonPath('data.0.currency', $this->a->currency);
+    $this->getJson('/api/v1/customer/orders?service_type=takeout')->assertOk()->assertJsonCount(0, 'data');
+    $this->postJson('/api/v1/customer/orders/'.$order->id.'/payment')->assertNotFound();
+    $this->getJson('/api/v1/customer/orders?from=2026-12-02&to=2026-12-01')->assertUnprocessable();
+    $this->actingAs($this->other->user, 'sanctum');
+    $this->getJson('/api/v1/customer/orders/'.$order->id)->assertNotFound();
+    $this->getJson('/api/v1/customer/orders')->assertOk()->assertJsonCount(0, 'data')->assertJsonCount(0, 'restaurants');
+});
+
+test('customer point equivalents use each restaurants rate and stay private', function () {
+    $this->a->update(['loyalty_enabled' => true, 'loyalty_redeem_value' => '0.2500']);
+    app(RestaurantContext::class)->run($this->a, fn () => LoyaltyBalance::create(['customer_id' => $this->customer->user_id, 'points_balance' => '120']));
+    $this->getJson('/api/v1/customer/loyalty-balances')->assertOk()->assertJsonPath('data.0.redeemable_amount', '30.00')
+        ->assertJsonPath('data.0.currency', $this->a->currency)->assertJsonPath('data.0.restaurant_available', true);
+    $this->a->update(['loyalty_enabled' => false]);
+    $this->getJson('/api/v1/customer/loyalty-balances')->assertOk()->assertJsonPath('data.0.redeemable_amount', null);
+});
