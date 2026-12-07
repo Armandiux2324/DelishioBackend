@@ -10,11 +10,12 @@ use Illuminate\Database\Eloquent\Builder;
 
 class CashClosuresReport
 {
-    public function summarize(CarbonImmutable $from, CarbonImmutable $until, ?int $registerId): array
+    public function summarize(CarbonImmutable $from, CarbonImmutable $until, ?int $registerId, ?int $employeeId = null): array
     {
         $amounts = ['opening_amount', 'cash_sales', 'cash_in', 'cash_out', 'tip_amount', 'expected_cash', 'counted_cash', 'difference'];
         $closures = CashRegister::where('closed_at', '>=', $from)->where('closed_at', '<', $until)
             ->when($registerId !== null, fn (Builder $query) => $query->whereKey($registerId))
+            ->when($employeeId !== null, fn (Builder $query) => $query->where('closed_by_employee_id', $employeeId))
             ->withSum('cashPayments as cash_sales', 'amount')
             ->withSum(['movements as cash_in' => fn (Builder $query) => $query->where('type', 'cash_in')], 'amount')
             ->withSum(['movements as cash_out' => fn (Builder $query) => $query->where('type', 'cash_out')], 'amount')

@@ -20,11 +20,15 @@ class EmployeeProductSalesReport
             ->when(isset($filters['role']), fn (Builder $query) => $query->whereHas('waiter', fn (Builder $employee) => $employee->where('role', $filters['role'])))
             ->with(['waiter.user:id,name', 'items' => fn ($items) => $items->where('cancelled', false)->orderBy('id'),
                 'items.menuItem:id,category_id,name', 'discounts' => fn ($discounts) => $discounts->orderBy('id')])
-            ->chunkById(100, function ($orders) use (&$products) {
+            ->chunkById(100, function ($orders) use (&$products, $filters) {
                 foreach ($orders as $order) {
                     $discounted = $this->orderTotals->basis($order, $order->items, $order->discounts)['lines'];
                     $redeemed = $this->orderTotals->proportionalShares($discounted, BigDecimal::of($order->loyalty_redeemed_amount));
                     foreach ($order->items as $item) {
+                        if (isset($filters['menu_item_id']) && (int) $item->menu_item_id !== (int) $filters['menu_item_id']) {
+                            continue;
+                        }
+
                         $key = $order->waiter_employee_id.':'.$item->menu_item_id;
                         $products[$key] ??= [
                             'employee_id' => $order->waiter_employee_id,

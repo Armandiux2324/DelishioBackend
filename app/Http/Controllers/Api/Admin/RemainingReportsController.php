@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Reports\EmployeeReportRequest;
+use App\Http\Requests\Reports\OrderAuditReportRequest;
 use App\Http\Requests\Reports\ReportDateRangeRequest;
 use App\Http\Responses\ReportResponse;
 use App\Models\Restaurant;
@@ -20,11 +21,11 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class RemainingReportsController extends Controller
 {
-    public function __invoke(ReportDateRangeRequest $request, string $report): JsonResponse|BinaryFileResponse
+    public function __invoke(OrderAuditReportRequest $request, string $report): JsonResponse|BinaryFileResponse
     {
         return $this->respond($request, match ($report) {
             'courtesies' => fn ($from, $until) => app(OrderAuditReports::class)->discounts($from, $until, 'courtesy'),
-            'discounts' => fn ($from, $until) => app(OrderAuditReports::class)->discounts($from, $until, 'discount'),
+            'discounts' => fn ($from, $until, $filters) => app(OrderAuditReports::class)->discounts($from, $until, 'discount', $filters),
             'profit-margins' => app(ProfitMarginsReport::class)->summarize(...),
             'taxes-and-exemptions' => app(OrderAuditReports::class)->taxes(...),
             'tips' => app(OrderAuditReports::class)->tips(...),

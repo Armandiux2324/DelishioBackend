@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Models\Employee;
 use App\Models\Order;
 use App\Models\OrderDiscount;
 use App\Models\OrderItem;
@@ -12,9 +13,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 class OrderAuditReports
 {
-    public function discounts(CarbonImmutable $from, CarbonImmutable $until, string $kind): array
+    public function discounts(CarbonImmutable $from, CarbonImmutable $until, string $kind, array $filters = []): array
     {
-        $entries = OrderDiscount::where('kind', $kind)
+        $entries = $this->byEmployee(OrderDiscount::where('kind', $kind), $filters, 'requested_by_employee_id')
             ->where('created_at', '>=', $from)->where('created_at', '<', $until)
             ->with('order:id,status')->orderBy('created_at')->orderBy('id')->get();
 
@@ -28,11 +29,12 @@ class OrderAuditReports
         ];
     }
 
-    public function taxes(CarbonImmutable $from, CarbonImmutable $until): array
+    public function taxes(CarbonImmutable $from, CarbonImmutable $until, array $filters = []): array
     {
-        $orders = Order::closedSales($from, $until)->orderBy('closed_at')->orderBy('id')
+        $orders = $this->byEmployee(Order::closedSales($from, $until), $filters, 'waiter_employee_id')->orderBy('closed_at')->orderBy('id')
             ->get(['id', 'closed_at', 'tax_total']);
-        $exemptions = TaxExemption::where('created_at', '>=', $from)->where('created_at', '<', $until)
+        $exemptions = $this->byEmployee(TaxExemption::query(), $filters, 'requested_by_employee_id')
+            ->where('created_at', '>=', $from)->where('created_at', '<', $until)
             ->with('order:id,status')->orderBy('created_at')->orderBy('id')->get();
 
         return [
@@ -45,9 +47,9 @@ class OrderAuditReports
         ];
     }
 
-    public function tips(CarbonImmutable $from, CarbonImmutable $until): array
+    public function tips(CarbonImmutable $from, CarbonImmutable $until, array $filters = []): array
     {
-        $orders = Order::closedSales($from, $until)->where('tip_amount', '>', 0)
+        $orders = $this->byEmployee(Order::closedSales($from, $until), $filters, 'waiter_employee_id')->where('tip_amount', '>', 0)
             ->orderBy('closed_at')->orderBy('id')->get(['id', 'closed_at', 'waiter_employee_id', 'tip_amount']);
 
         return [
@@ -59,10 +61,12 @@ class OrderAuditReports
         ];
     }
 
-    public function cancellations(CarbonImmutable $from, CarbonImmutable $until): array
+    public function cancellations(CarbonImmutable $from, CarbonImmutable $until, array $filters = []): array
     {
         // shortcut: older POS cancellations only have a creation date in the database, upgrade if audit logs are imported.
-        $orders = Order::where('status', 'cancelled')
+        $orders = $this->byEmployee(Order::where('status', 'cancelled'), $filters, 'waiter_employee_id')
+            ->when(isset($filters['menu_item_id']), fn (Builder $query) => $query->whereHas('items',
+                fn (Builder $items) => $items->where('menu_item_id', $filters['menu_item_id'])))
             ->where(function (Builder $orders) use ($from, $until) {
                 $orders->where('cancelled_at', '>=', $from)->where('cancelled_at', '<', $until)
                     ->orWhere(function (Builder $legacy) use ($from, $until) {
@@ -82,7 +86,8 @@ class OrderAuditReports
                 'cancelled_at' => $order->cancelled_at ?? $order->advancePayment?->cancellation_requested_at,
             ]);
 
-        $items = OrderItem::where('cancelled', true)
+        $items = $this->byEmployee(OrderItem::where('cancelled', true), $filters, 'cancelled_by_employee_id')
+            ->when(isset($filters['menu_item_id']), fn (Builder $query) => $query->where('menu_item_id', $filters['menu_item_id']))
             ->whereRaw('COALESCE(cancelled_at, created_at) >= ? AND COALESCE(cancelled_at, created_at) < ?', [$from, $until])
             ->orderBy('id')->get(['id', 'order_id', 'menu_item_id', 'quantity', 'unit_price', 'cancel_reason',
                 'cancelled_by_employee_id', 'cancel_authorized_by_employee_id', 'cancelled_at', 'created_at']);
@@ -99,5 +104,17 @@ class OrderAuditReports
                     fn (OrderItem $item) => BigDecimal::of($item->unit_price)->multipliedBy($item->quantity))),
             ],
         ];
+    }
+
+    private function byEmployee(Builder $query, array $filters, string $column): Builder
+    {
+        if (isset($filters['employee_id']) || isset($filters['role'])) {
+            $employees = Employee::query()->select('user_id')
+                ->when(isset($filters['employee_id']), fn (Builder $query) => $query->where('user_id', $filters['employee_id']))
+                ->when(isset($filters['role']), fn (Builder $query) => $query->where('role', $filters['role']));
+            $query->whereIn($column, $employees);
+        }
+
+        return $query;
     }
 }

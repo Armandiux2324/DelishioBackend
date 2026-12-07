@@ -39,7 +39,7 @@ function remainingReportsFixture(Restaurant $restaurant, Employee $admin, string
         OrderItem::factory()->for($order)->for($uncosted)->create(['quantity' => 1, 'unit_price' => '10.00']);
         $cancelled = OrderItem::factory()->for($order)->for($menu)->create(['quantity' => 3,
             'unit_price' => '15.00', 'cancelled' => true, 'created_at' => $date->subDay(),
-            'cancelled_at' => $eventTime, 'cancel_reason' => 'Wrong item', 'cancel_authorized_by_employee_id' => $admin->user_id]);
+            'cancelled_at' => $eventTime, 'cancelled_by_employee_id' => $waiter->user_id, 'cancel_reason' => 'Wrong item', 'cancel_authorized_by_employee_id' => $admin->user_id]);
         foreach (['courtesy' => '4.00', 'discount' => '6.00'] as $kind => $amount) {
             OrderDiscount::factory()->for($order)->create(['kind' => $kind, 'amount' => $amount, 'work_shift_id' => $shift->id,
                 'authorized_by_employee_id' => $admin->user_id, 'created_at' => $eventTime]);
@@ -199,4 +199,59 @@ test('all remaining reports require local administrator access and valid dates',
     foreach ($reports as $report) {
         $this->getJson(remainingReportUrl($report))->assertForbidden();
     }
+});
+
+test('guide employee filters select the responsible actor and reject other restaurants', function (string $report) {
+    $other = remainingReportsFixture($this->restaurants[0], $this->admins[0], '2026-11-06');
+    $filters = ['employee_id' => $this->own['waiter']->user_id];
+    if ($report !== 'taxes-and-exemptions') {
+        $filters['role'] = 'waiter';
+    }
+    $response = $this->getJson(remainingReportUrl($report, $filters))->assertOk()
+        ->assertJsonPath('data.filters.employee_id', (string) $this->own['waiter']->user_id);
+    match ($report) {
+        'discounts' => $response->assertJsonCount(1, 'data.entries')->assertJsonPath('data.totals.authorized_amount', '6.00'),
+        'tips' => $response->assertJsonCount(1, 'data.orders')->assertJsonPath('data.totals.tip_amount', '6.20'),
+        'taxes-and-exemptions' => $response->assertJsonCount(1, 'data.orders')->assertJsonCount(1, 'data.exemptions')
+            ->assertJsonPath('data.totals.tax_total', '1.25'),
+        'cancellations' => $response->assertJsonCount(1, 'data.orders')->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.totals.gross_item_amount', '45.00'),
+    };
+    $this->getJson(remainingReportUrl($report, ['employee_id' => $this->foreign['waiter']->user_id]))
+        ->assertUnprocessable()->assertJsonValidationErrors('employee_id');
+    if ($report !== 'taxes-and-exemptions') {
+        $this->getJson(remainingReportUrl($report, ['role' => 'chef']))->assertOk()
+            ->assertJsonCount(0, $report === 'discounts' ? 'data.entries' : 'data.orders');
+        $this->getJson(remainingReportUrl($report, ['role' => 'super_admin']))
+            ->assertUnprocessable()->assertJsonValidationErrors('role');
+    }
+})->with(['discounts', 'tips', 'taxes-and-exemptions', 'cancellations']);
+
+test('guide product filters preserve full order allocation before reducing sales', function (string $report) {
+    remainingReportsFixture($this->restaurants[0], $this->admins[0], '2026-11-06');
+    $response = $this->getJson(remainingReportUrl($report, ['menu_item_id' => $this->own['menu']->id]))
+        ->assertOk()->assertJsonCount(1, 'data.products')
+        ->assertJsonPath('data.totals.net_sales', '21.00');
+    if ($report === 'profit-margins') {
+        $response->assertJsonPath('data.totals.estimated_cost', '10.00')
+            ->assertJsonPath('data.totals.estimated_profit', '11.00');
+    } else {
+        $response->assertJsonPath('data.totals.quantity_sold', 2)
+            ->assertJsonPath('data.totals.gross_sales', '30.00');
+    }
+    $this->getJson(remainingReportUrl($report, ['menu_item_id' => $this->foreign['menu']->id]))
+        ->assertUnprocessable()->assertJsonValidationErrors('menu_item_id');
+    $this->getJson(remainingReportUrl($report, ['menu_item_id' => '1.5']))
+        ->assertUnprocessable()->assertJsonValidationErrors('menu_item_id');
+})->with(['profit-margins', 'employee-product-sales']);
+
+test('cancelled products can be combined with employee and role filters', function () {
+    $this->getJson(remainingReportUrl('cancellations', [
+        'menu_item_id' => $this->own['menu']->id,
+        'employee_id' => $this->own['waiter']->user_id,
+        'role' => 'waiter',
+    ]))->assertOk()->assertJsonCount(0, 'data.orders')->assertJsonCount(1, 'data.items')
+        ->assertJsonPath('data.totals.item_quantity', 3);
+    $this->getJson(remainingReportUrl('cancellations', ['menu_item_id' => $this->foreign['menu']->id]))
+        ->assertUnprocessable()->assertJsonValidationErrors('menu_item_id');
 });

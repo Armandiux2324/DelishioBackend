@@ -67,6 +67,7 @@ class ProductsReport
                         $returns = $includeReturns ? $item->returns : collect();
                         $product = $catalog->get($item->menu_item_id);
                         if ((! $sold && $returns->isEmpty()) || $product === null
+                            || (isset($filters['menu_item_id']) && (int) $item->menu_item_id !== (int) $filters['menu_item_id'])
                             || (isset($filters['super_category_id']) && (int) $product->super_category_id !== (int) $filters['super_category_id'])
                             || (isset($filters['category_id']) && (int) $product->category_id !== (int) $filters['category_id'])
                             || (isset($filters['modifier']) && mb_stripos($item->modifiers ?? '', $filters['modifier']) === false)) {

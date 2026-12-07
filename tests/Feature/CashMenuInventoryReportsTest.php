@@ -159,3 +159,32 @@ test('reports require administrator access and validate the date range', functio
         $this->getJson(cashMenuInventoryReportUrl($report))->assertForbidden();
     }
 });
+
+test('closure employee means who closed the register and combines with register filter', function () {
+    $other = Employee::factory()->create();
+    $own = CashRegister::factory()->create(['closed_at' => '2026-11-06 12:00:00',
+        'closed_by_employee_id' => $this->admins[0]->id, 'expected_cash' => '100.00',
+        'counted_cash' => '99.00', 'difference' => '-1.00']);
+    CashRegister::factory()->create(['closed_at' => '2026-11-06 12:00:00',
+        'closed_by_employee_id' => $other->user_id, 'expected_cash' => '100.00',
+        'counted_cash' => '90.00', 'difference' => '-10.00']);
+    $this->getJson(cashMenuInventoryReportUrl('cash-closures', ['employee_id' => $this->admins[0]->id,
+        'cash_register_id' => $own->id]))->assertOk()->assertJsonCount(1, 'data.closures')
+        ->assertJsonPath('data.totals.difference', '-1.00');
+    $this->getJson(cashMenuInventoryReportUrl('cash-closures', ['employee_id' => $this->admins[1]->id]))
+        ->assertUnprocessable()->assertJsonValidationErrors('employee_id');
+});
+
+test('loss employee means who registered the loss and combines with ingredient filter', function () {
+    $item = InventoryItem::factory()->create();
+    $other = Employee::factory()->create(['role' => 'admin']);
+    InventoryLoss::factory()->for($item)->create(['registered_by_employee_id' => $this->admins[0]->id,
+        'quantity' => '1.125', 'created_at' => '2026-11-06 12:00:00']);
+    InventoryLoss::factory()->for($item)->create(['registered_by_employee_id' => $other->user_id,
+        'quantity' => '2.000', 'created_at' => '2026-11-06 12:00:00']);
+    $this->getJson(cashMenuInventoryReportUrl('inventory-losses', [
+        'employee_id' => $this->admins[0]->id, 'inventory_item_id' => $item->id,
+    ]))->assertOk()->assertJsonCount(1, 'data.losses')->assertJsonPath('data.totals.by_item.0.quantity', '1.125');
+    $this->getJson(cashMenuInventoryReportUrl('inventory-losses', ['employee_id' => $this->admins[1]->id]))
+        ->assertUnprocessable()->assertJsonValidationErrors('employee_id');
+});

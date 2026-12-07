@@ -11,10 +11,11 @@ use Illuminate\Support\Collection;
 
 class InventoryLossesReport
 {
-    public function summarize(CarbonImmutable $from, CarbonImmutable $until, ?int $itemId): array
+    public function summarize(CarbonImmutable $from, CarbonImmutable $until, ?int $itemId, ?int $employeeId = null): array
     {
         $losses = InventoryLoss::where('created_at', '>=', $from)->where('created_at', '<', $until)
             ->when($itemId !== null, fn (Builder $query) => $query->where('inventory_item_id', $itemId))
+            ->when($employeeId !== null, fn (Builder $query) => $query->where('registered_by_employee_id', $employeeId))
             ->with('inventoryItem:id,name,unit')->orderBy('created_at')->orderBy('id')->get()
             ->map(fn (InventoryLoss $loss) => [
                 ...$loss->only(['id', 'inventory_item_id', 'quantity', 'reason', 'registered_by_employee_id', 'created_at']),

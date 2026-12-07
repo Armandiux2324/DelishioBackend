@@ -21,7 +21,7 @@ class CashMenuInventoryReportsController extends Controller
         return ReportResponse::make($request, [
             'filters' => $request->validated(),
             'timezone' => config('app.timezone'),
-            ...$report->summarize($request->startDate(), $request->endDateExclusive(), $request->validated('cash_register_id')),
+            ...$report->summarize($request->startDate(), $request->endDateExclusive(), $request->validated('cash_register_id'), $request->validated('employee_id')),
         ]);
     }
 
@@ -47,7 +47,7 @@ class CashMenuInventoryReportsController extends Controller
         return ReportResponse::make($request, [
             'filters' => $request->validated(),
             'timezone' => config('app.timezone'),
-            ...$report->summarize($request->startDate(), $request->endDateExclusive(), $request->validated('inventory_item_id')),
+            ...$report->summarize($request->startDate(), $request->endDateExclusive(), $request->validated('inventory_item_id'), $request->validated('employee_id')),
         ]);
     }
 }

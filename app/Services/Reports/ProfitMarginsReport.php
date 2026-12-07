@@ -10,9 +10,9 @@ class ProfitMarginsReport
 {
     public function __construct(private readonly ProductsReport $products) {}
 
-    public function summarize(CarbonImmutable $from, CarbonImmutable $until): array
+    public function summarize(CarbonImmutable $from, CarbonImmutable $until, array $filters = []): array
     {
-        $sales = $this->products->summarize($from, $until, [], includeReturns: false);
+        $sales = $this->products->summarize($from, $until, $filters, includeReturns: false);
         $costedSales = $costTotal = BigDecimal::of('0.00');
         $products = [];
         foreach ($sales['products'] as $product) {

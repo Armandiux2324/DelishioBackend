@@ -7,6 +7,7 @@ use App\Models\ExternalPlatformSale;
 use App\Models\InventoryItem;
 use App\Models\MenuItem;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Restaurant;
 use App\Models\User;
 use App\Models\WorkShift;
@@ -369,4 +370,44 @@ test('legacy cancellation dates are identified instead of presented as an exact 
     $sheet = $book->getSheetByName('Órdenes canceladas');
     expect(xlsxReportColumn($sheet, 'Origen de la fecha'))->toBe(['Fecha de creación (registro antiguo)'])
         ->and(Date::excelToDateTimeObject(xlsxReportCell($sheet, 'Fecha y origen')->getValue())->format('Y-m-d H:i'))->toBe('2026-11-06 12:00');
+});
+
+test('optional product filters keep the XLSX totals equal to the filtered JSON', function (string $report) {
+    $menu = MenuItem::factory()->create(['name' => 'Sopa']);
+    $otherMenu = MenuItem::factory()->create(['name' => 'Agua']);
+    $ingredient = InventoryItem::factory()->create(['unit_cost' => '2.5000']);
+    $menu->ingredients()->create(['inventory_item_id' => $ingredient->id, 'quantity' => '2.000']);
+    $waiter = Employee::factory()->create();
+    $order = Order::factory()->create(['waiter_employee_id' => $waiter->user_id, 'cash_register_id' => null]);
+    OrderItem::factory()->for($order)->for($menu)->create(['quantity' => 2, 'unit_price' => '15.00']);
+    OrderItem::factory()->for($order)->for($otherMenu)->create(['quantity' => 1, 'unit_price' => '10.00']);
+    $order->update(['status' => 'closed', 'closed_at' => '2026-11-06 12:00:00',
+        'subtotal' => '40.00', 'loyalty_redeemed_amount' => '4.00']);
+    $filters = ['from' => '2026-11-06', 'to' => '2026-11-06', 'menu_item_id' => $menu->id];
+    if ($report === 'employee-product-sales') {
+        $filters += ['employee_id' => $waiter->user_id, 'role' => 'waiter'];
+    }
+    $json = $this->getJson('/api/v1/admin/reports/'.$report.'?'.http_build_query($filters))->assertOk();
+    $workbook = readReportXlsx($this->getJson(xlsxReportUrl($report, $filters)), $report);
+    $summary = xlsxReportSummary($workbook);
+    expect($summary['Ventas netas'])->toBe((float) $json->json('data.totals.net_sales'))->toBe(27.0)
+        ->and($summary['Elemento del menú'])->toBe('Sopa');
+    if ($report === 'employee-product-sales') {
+        expect($summary['Empleado'])->toBe($waiter->user->name)->and($summary['Rol'])->toBe('Mesero');
+    }
+})->with(['profit-margins', 'employee-product-sales']);
+
+test('optional tip employee and role filters apply to JSON and XLSX together', function () {
+    $waiter = Employee::factory()->create();
+    $other = Employee::factory()->create();
+    foreach ([[$waiter, '6.20'], [$other, '30.00']] as [$employee, $tip]) {
+        Order::factory()->create(['waiter_employee_id' => $employee->user_id, 'cash_register_id' => null,
+            'status' => 'closed', 'closed_at' => '2026-11-06 12:00:00', 'tip_amount' => $tip]);
+    }
+    $filters = ['from' => '2026-11-06', 'to' => '2026-11-06', 'employee_id' => $waiter->user_id, 'role' => 'waiter'];
+    $json = $this->getJson('/api/v1/admin/reports/tips?'.http_build_query($filters))->assertOk();
+    $workbook = readReportXlsx($this->getJson(xlsxReportUrl('tips', $filters)), 'tips');
+    $summary = xlsxReportSummary($workbook);
+    expect($summary['Propinas'])->toBe((float) $json->json('data.totals.tip_amount'))->toBe(6.2)
+        ->and($summary['Órdenes con propina'])->toBe(1)->and($summary['Rol'])->toBe('Mesero');
 });
