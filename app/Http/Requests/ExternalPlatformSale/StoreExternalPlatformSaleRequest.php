@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\ExternalPlatformSale;
 
+use App\Models\ExternalPlatformSale;
 use App\Models\MenuItem;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -23,7 +24,9 @@ class StoreExternalPlatformSaleRequest extends FormRequest
             'items' => ['required', 'array', 'list', 'min:1', 'max:100'],
             'items.*' => ['required', 'array:menu_item_id,description,quantity,unit_price'],
             'items.*.menu_item_id' => ['sometimes', 'bail', 'nullable', 'integer', function (string $attribute, mixed $value, Closure $fail) {
-                if (! MenuItem::whereKey($value)->exists()) {
+                $sale = $this->route('external_platform_sale');
+                $historical = $sale instanceof ExternalPlatformSale && $sale->items()->where('menu_item_id', $value)->exists();
+                if (! $historical && ! MenuItem::whereKey($value)->exists()) {
                     $fail(__('El elemento de menú seleccionado no está disponible.'));
                 }
             }],

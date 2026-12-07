@@ -29,7 +29,7 @@ class ExternalPlatformSaleItem extends Model
         static::creating(function (ExternalPlatformSaleItem $item) {
             abort_unless(ExternalPlatformSale::whereKey($item->external_sale_id)->exists(), 403);
             if ($item->menu_item_id !== null) {
-                abort_unless(MenuItem::whereKey($item->menu_item_id)->exists(), 403);
+                abort_unless(MenuItem::withTrashed()->whereKey($item->menu_item_id)->exists(), 403);
             }
         });
         static::updating(fn () => abort(403));

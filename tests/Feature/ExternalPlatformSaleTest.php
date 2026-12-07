@@ -52,8 +52,6 @@ test('administrators and waiters register external sales with exact net amounts 
     $this->assertDatabaseHas('external_platform_sale_items', ['external_sale_id' => $id, 'menu_item_id' => $this->menuA->id, 'quantity' => 2]);
     expect(Order::count())->toBe(0)->and(Payment::count())->toBe(0)->and(InventoryMovement::count())->toBe(0);
     $this->getJson('/api/v1/external-platform-sales/'.$id)->assertOk()->assertJsonPath('data.net_amount', '85.02');
-    $this->patchJson('/api/v1/external-platform-sales/'.$id, ['total_amount' => 1])->assertMethodNotAllowed();
-    $this->deleteJson('/api/v1/external-platform-sales/'.$id)->assertMethodNotAllowed();
 })->with(['adminA', 'waiterA']);
 
 test('all database platforms and commission boundaries are supported', function (string $platform, string $commission, string $net) {
@@ -199,4 +197,39 @@ test('model guards prevent foreign parent menu and employee assignments', functi
     expect(fn () => ExternalPlatformSale::factory()->create(['registered_by_employee_id' => $this->adminB->id]))->toThrow(HttpException::class);
     expect(fn () => $this->foreignSale->update(['platform' => 'rappi']))->toThrow(HttpException::class);
     expect(fn () => $this->foreignItem->update(['external_sale_id' => $sale->id]))->toThrow(HttpException::class);
+});
+
+test('external sales can be replaced and deleted without changing their original owner', function () {
+    $id = $this->postJson('/api/v1/external-platform-sales', $this->payload)->assertCreated()->json('data.id');
+    $this->actingAs($this->waiterA, 'sanctum');
+    $payload = array_replace($this->payload, ['total_amount' => '120.03', 'commission_amount' => '20.01', 'items' => [['description' => 'Updated line', 'quantity' => 3, 'unit_price' => '40.01']]]);
+    $this->putJson('/api/v1/external-platform-sales/'.$id, $payload)->assertOk()
+        ->assertJsonPath('data.net_amount', '100.02')->assertJsonPath('data.registered_by_employee_id', $this->adminA->id)
+        ->assertJsonCount(1, 'data.items')->assertJsonPath('data.items.0.description', 'Updated line');
+    $this->putJson('/api/v1/external-platform-sales/'.$id, array_replace($payload, ['commission_amount' => '999.00']))->assertUnprocessable();
+    $this->getJson('/api/v1/external-platform-sales/'.$id)->assertOk()->assertJsonPath('data.net_amount', '100.02');
+    $this->deleteJson('/api/v1/external-platform-sales/'.$id)->assertNoContent();
+    $this->assertDatabaseMissing('external_platform_sales', ['id' => $id]);
+    $this->assertDatabaseMissing('external_platform_sale_items', ['external_sale_id' => $id]);
+});
+
+test('external sale updates and deletes reject other restaurants and forbidden roles', function () {
+    $url = '/api/v1/external-platform-sales/'.$this->foreignSale->id;
+    $this->putJson($url, $this->payload)->assertNotFound();
+    $this->deleteJson($url)->assertNotFound();
+    $ownId = $this->postJson('/api/v1/external-platform-sales', $this->payload)->assertCreated()->json('data.id');
+    $url = '/api/v1/external-platform-sales/'.$ownId;
+    $this->actingAs($this->chef, 'sanctum');
+    $this->putJson($url, $this->payload)->assertForbidden();
+    $this->deleteJson($url)->assertForbidden();
+});
+
+test('updates preserve historical menu links and reject new foreign links', function () {
+    $id = $this->postJson('/api/v1/external-platform-sales', $this->payload)->assertCreated()->json('data.id');
+    $this->menuA->delete();
+    $this->putJson('/api/v1/external-platform-sales/'.$id, $this->payload)->assertOk()->assertJsonCount(2, 'data.items');
+    $payload = $this->payload;
+    $payload['items'][0]['menu_item_id'] = $this->menuB->id;
+    $this->putJson('/api/v1/external-platform-sales/'.$id, $payload)->assertUnprocessable();
+    $this->getJson('/api/v1/external-platform-sales/'.$id)->assertOk()->assertJsonPath('data.items.0.menu_item_id', $this->menuA->id);
 });

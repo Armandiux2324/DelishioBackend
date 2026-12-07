@@ -136,3 +136,15 @@ test('only authenticated restaurant administrators can read the report', functio
     $this->actingAs(User::factory()->create(['user_type' => 'super_admin'])->refresh(), 'sanctum')
         ->getJson($this->reportUrl)->assertForbidden();
 });
+
+test('payment type filtering separates online cards from POS cards and updates totals and XLSX', function () {
+    $this->actingAs($this->admin, 'sanctum');
+    $pos = reportOrder();
+    Payment::factory()->for($pos)->create(['method' => 'card', 'amount' => '10.00', 'surcharge_amount' => '1.00']);
+    Payment::factory()->for($pos)->create(['method' => 'cash', 'amount' => '20.00', 'surcharge_amount' => '0.00']);
+    $this->getJson($this->reportUrl.'&payment_type=card')->assertOk()->assertJsonCount(1, 'data.by_type')
+        ->assertJsonPath('data.by_type.card.amount', '10.00')->assertJsonPath('data.totals.total_amount', '11.00');
+    $this->getJson($this->reportUrl.'&payment_type=online')->assertOk()->assertJsonPath('data.totals.transaction_count', 0);
+    $this->getJson($this->reportUrl.'&payment_type=invalid')->assertUnprocessable()->assertJsonValidationErrors('payment_type');
+    $this->get($this->reportUrl.'&payment_type=card&format=xlsx')->assertOk()->assertDownload('payment-transactions.xlsx');
+});

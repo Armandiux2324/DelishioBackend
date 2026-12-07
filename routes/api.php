@@ -87,7 +87,7 @@ Route::prefix('v1')->group(function () {
         Route::post('work-shifts/{work_shift}/clock-out', [WorkShiftController::class, 'clockOut']);
     });
     Route::middleware(['auth:sanctum', 'account.active', 'role:admin,waiter'])->group(function () {
-        Route::apiResource('external-platform-sales', ExternalPlatformSaleController::class)->only(['index', 'show', 'store']);
+        Route::apiResource('external-platform-sales', ExternalPlatformSaleController::class);
         Route::apiResource('cash-registers', CashRegisterController::class)->only(['index', 'show', 'store']);
     });
     Route::post('cash-registers/{cash_register}/close', [CashRegisterController::class, 'close'])

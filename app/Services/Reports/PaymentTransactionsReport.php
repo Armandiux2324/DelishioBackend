@@ -9,17 +9,18 @@ use Carbon\CarbonImmutable;
 
 class PaymentTransactionsReport
 {
-    public function summarize(CarbonImmutable $from, CarbonImmutable $until): array
+    public function summarize(CarbonImmutable $from, CarbonImmutable $until, ?string $paymentType = null): array
     {
         $rows = Order::closedSales($from, $until)
             ->join('payments', 'payments.order_id', '=', 'orders.id')
+            ->when($paymentType, fn ($query) => $query->whereRaw("CASE WHEN orders.source = 'customer_app' THEN 'online' ELSE payments.method END = ?", [$paymentType]))
             ->selectRaw("CASE WHEN orders.source = 'customer_app' THEN 'online' ELSE payments.method END AS payment_type")
             ->selectRaw('COUNT(*) AS transaction_count, SUM(payments.amount) AS amount, SUM(payments.surcharge_amount) AS surcharge_amount')
             ->groupBy('payment_type')
             ->toBase()
             ->get();
 
-        $byType = array_fill_keys(['cash', 'card', 'transfer', 'online'], [
+        $byType = array_fill_keys($paymentType ? [$paymentType] : ['cash', 'card', 'transfer', 'online'], [
             'transaction_count' => 0,
             'amount' => '0.00',
             'surcharge_amount' => '0.00',

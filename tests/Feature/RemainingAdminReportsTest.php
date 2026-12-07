@@ -255,3 +255,11 @@ test('cancelled products can be combined with employee and role filters', functi
     $this->getJson(remainingReportUrl('cancellations', ['menu_item_id' => $this->foreign['menu']->id]))
         ->assertUnprocessable()->assertJsonValidationErrors('menu_item_id');
 });
+
+test('courtesies filter the employee who applied the courtesy and reject foreign employees', function () {
+    remainingReportsFixture($this->restaurants[0], $this->admins[0], '2026-11-06');
+    $this->getJson(remainingReportUrl('courtesies', ['employee_id' => $this->own['waiter']->user_id]))
+        ->assertOk()->assertJsonCount(1, 'data.entries')->assertJsonPath('data.totals.authorized_amount', '4.00');
+    $this->getJson(remainingReportUrl('courtesies', ['employee_id' => $this->foreign['waiter']->user_id]))
+        ->assertUnprocessable()->assertJsonValidationErrors('employee_id');
+});

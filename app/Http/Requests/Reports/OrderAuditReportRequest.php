@@ -14,7 +14,7 @@ class OrderAuditReportRequest extends ReportDateRangeRequest
         $report = $this->route('report');
         $restaurantId = app(RestaurantContext::class)->id();
 
-        if (in_array($report, ['discounts', 'taxes-and-exemptions', 'tips', 'cancellations'], true)) {
+        if (in_array($report, ['courtesies', 'discounts', 'taxes-and-exemptions', 'tips', 'cancellations'], true)) {
             $rules['employee_id'] = ['sometimes', 'bail', 'required', 'integer', 'min:1',
                 Rule::exists('employees', 'user_id')->where('restaurant_id', $restaurantId)];
         }

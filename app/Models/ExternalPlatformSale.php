@@ -30,8 +30,10 @@ class ExternalPlatformSale extends Model
             abort_unless(Employee::whereKey($sale->registered_by_employee_id)->whereIn('role', ['admin', 'waiter'])->exists(), 403);
             $sale->net_amount = (string) BigDecimal::of((string) $sale->total_amount)->minus((string) $sale->commission_amount);
         });
-        static::updating(fn () => abort(403));
-        static::deleting(fn () => abort(403));
+        static::updating(function (ExternalPlatformSale $sale) {
+            abort_if($sale->isDirty('registered_by_employee_id'), 403);
+            $sale->net_amount = (string) BigDecimal::of((string) $sale->total_amount)->minus((string) $sale->commission_amount);
+        });
     }
 
     public function items(): HasMany

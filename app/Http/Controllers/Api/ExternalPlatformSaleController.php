@@ -27,20 +27,52 @@ class ExternalPlatformSaleController extends Controller
 
     public function store(StoreExternalPlatformSaleRequest $request): JsonResponse
     {
-        return DB::transaction(function () use ($request) {
+        return $this->persist($request);
+    }
+
+    public function update(StoreExternalPlatformSaleRequest $request, ExternalPlatformSale $externalPlatformSale): JsonResponse
+    {
+        return $this->persist($request, $externalPlatformSale);
+    }
+
+    public function destroy(ExternalPlatformSale $externalPlatformSale): JsonResponse
+    {
+        DB::transaction(function () use ($externalPlatformSale) {
+            $sale = ExternalPlatformSale::whereKey($externalPlatformSale->id)->lockForUpdate()->firstOrFail();
+            $sale->items()->delete();
+            $sale->delete();
+        });
+
+        return response()->json(null, 204);
+    }
+
+    private function persist(StoreExternalPlatformSaleRequest $request, ?ExternalPlatformSale $sale = null): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $sale) {
+            $creating = $sale === null;
+            if (! $creating) {
+                $sale = ExternalPlatformSale::whereKey($sale->id)->lockForUpdate()->firstOrFail();
+            }
             $data = $request->validated();
             $menuIds = collect($data['items'])->pluck('menu_item_id')->filter()->unique()->sort()->values();
-            $menus = MenuItem::whereIn('id', $menuIds)->orderBy('id')->lockForUpdate()->get();
-            if ($menus->count() !== $menuIds->count()) {
+            $menus = MenuItem::whereIn('id', $menuIds)->orderBy('id')->lockForUpdate()->pluck('id');
+            $historical = $sale?->items()->pluck('menu_item_id') ?? collect();
+            if ($menuIds->diff($menus)->diff($historical)->isNotEmpty()) {
                 throw ValidationException::withMessages(['items' => __('Hay elementos de menú que ya no están disponibles.')]);
             }
-            $sale = ExternalPlatformSale::create([
+            $attributes = [
                 'platform' => $data['platform'], 'total_amount' => $data['total_amount'], 'commission_amount' => $data['commission_amount'],
-                'sale_date' => $data['sale_date'] ?? now(), 'registered_by_employee_id' => $request->user()->employee->user_id,
-            ]);
+                'sale_date' => $data['sale_date'] ?? $sale?->sale_date ?? now(),
+            ];
+            if ($creating) {
+                $sale = ExternalPlatformSale::create([...$attributes, 'registered_by_employee_id' => $request->user()->employee->user_id]);
+            } else {
+                $sale->update($attributes);
+                $sale->items()->delete();
+            }
             $sale->items()->createMany($data['items']);
 
-            return (new ExternalPlatformSaleResource($sale->load('items')))->response()->setStatusCode(201);
+            return (new ExternalPlatformSaleResource($sale->load('items')))->response()->setStatusCode($creating ? 201 : 200);
         });
     }
 }
