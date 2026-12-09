@@ -13,6 +13,6 @@ class ChefQueueItemResource extends JsonResource
             'quantity' => $this->quantity, 'modifiers' => $this->modifiers, 'kitchen_notes' => $this->kitchen_notes,
             'station' => $this->station, 'status' => $this->status, 'created_at' => $this->created_at,
             'menu_item' => $this->whenLoaded('menuItem', fn () => $this->menuItem?->only(['id', 'name'])),
-            'order' => $this->whenLoaded('order', fn () => $this->order->only(['id', 'service_type', 'table_number', 'created_at', 'sent_at']))];
+            'order' => $this->whenLoaded('order', fn () => [...$this->order->only(['id', 'service_type', 'table_number', 'created_at', 'sent_at']), 'employee_name' => $this->order->waiter?->user?->name])];
     }
 }

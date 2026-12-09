@@ -59,7 +59,7 @@ beforeEach(function () {
     $this->actingAs($this->kitchen, 'sanctum');
 });
 
-test('polling lists only confirmed active items in the assigned station with kitchen context and no financial or customer data', function () {
+test('polling lists confirmed items in every preparation status in the assigned station with kitchen context and no financial or customer data', function () {
     [$order, $item] = chefOrder();
     [, $bar] = chefOrder('bar');
     [, $none] = chefOrder('none');
@@ -68,8 +68,8 @@ test('polling lists only confirmed active items in the assigned station with kit
     DB::table('order_items')->where('id', $ready)->update(['status' => 'ready']);
     [, $cancelled] = chefOrder();
     DB::table('order_items')->where('id', $cancelled)->update(['cancelled' => true]);
-    $result = $this->getJson('/api/v1/chef/queue')->assertOk()->assertJsonCount(1, 'data')
-        ->assertJsonPath('data.0.id', $item)->assertJsonPath('data.0.quantity', 2)
+    $result = $this->getJson('/api/v1/chef/queue')->assertOk()->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.id', $item)->assertJsonPath('data.0.quantity', 2)->assertJsonPath('data.1.id', $ready)->assertJsonPath('data.0.order.employee_name', $this->waiter->name)
         ->assertJsonPath('data.0.menu_item.name', 'Menu kitchen')->assertJsonPath('data.0.order.table_number', 'A-12')
         ->assertJsonPath('data.0.order.service_type', 'dine_in')->assertJsonPath('data.0.modifiers', 'Sin cebolla')
         ->assertJsonPath('data.0.kitchen_notes', 'Alergia a nueces')->assertJsonPath('meta.per_page', 50);
@@ -93,7 +93,7 @@ test('preparation progresses forward and waiter polling immediately sees changes
             ->assertJsonPath('data.items.0.status', $status);
         $this->actingAs($this->kitchen, 'sanctum');
     }
-    $this->getJson('/api/v1/chef/queue')->assertOk()->assertJsonCount(0, 'data');
+    $this->getJson('/api/v1/chef/queue')->assertOk()->assertJsonCount(1, 'data');
     $this->getJson('/api/v1/chef/queue?status=ready')->assertOk()->assertJsonPath('data.0.id', $item);
     expect(Order::findOrFail($order)->getAttributes())->toBe($before)
         ->and($this->ingredient->fresh()->current_stock)->toBe($stock)->and(InventoryMovement::count())->toBe($movements);

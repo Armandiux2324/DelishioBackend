@@ -18,8 +18,8 @@ class QueueController extends Controller
     public function index(ListQueueRequest $request): JsonResponse
     {
         $chef = $this->chef();
-        $statuses = $request->has('status') ? [$request->validated('status')] : ['pending', 'in_preparation'];
-        $items = OrderItem::with(['menuItem:id,name', 'order:id,restaurant_id,service_type,table_number,created_at,sent_at'])
+        $statuses = $request->has('status') ? [$request->validated('status')] : ['pending', 'in_preparation', 'ready'];
+        $items = OrderItem::with(['menuItem:id,name', 'order:id,restaurant_id,service_type,table_number,waiter_employee_id,created_at,sent_at', 'order.waiter.user:id,name'])
             ->where('station', $chef->station)->where('cancelled', false)->whereIn('status', $statuses)
             ->whereHas('order', fn ($query) => $query->whereNotNull('sent_at')->whereIn('status', ['sent', 'closed']))
             ->orderBy('created_at')->orderBy('id')->paginate(50)->withQueryString();
@@ -48,7 +48,7 @@ class QueueController extends Controller
                 $item->update(['status' => $status]);
             }
 
-            return (new ChefQueueItemResource($item->load(['menuItem:id,name', 'order:id,restaurant_id,service_type,table_number,created_at,sent_at'])))
+            return (new ChefQueueItemResource($item->load(['menuItem:id,name', 'order:id,restaurant_id,service_type,table_number,waiter_employee_id,created_at,sent_at', 'order.waiter.user:id,name'])))
                 ->response()->header('Cache-Control', 'no-store, private');
         });
     }
